@@ -130,6 +130,18 @@ func TestOccupiedPort(t *testing.T) {
 	}
 }
 
+func TestOccupiedUDPPort(t *testing.T) {
+	l, err := net.ListenPacket("udp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	port := l.LocalAddr().(*net.UDPAddr).Port
+	if err := checkPort("cs2", port); err == nil {
+		t.Fatal("occupied UDP port was accepted")
+	}
+}
+
 func TestWorkerProcess(t *testing.T) {
 	if os.Args[len(os.Args)-1] != "hostforge-test-worker" {
 		return

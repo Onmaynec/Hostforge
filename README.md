@@ -61,7 +61,7 @@ nogui
 - **Force stop:** explicitly kills the tracked process; unsaved state may be lost.
 - **View logs:** displays the last 64 KiB of combined process output. The last process exit result is shown until Hostforge exits.
 
-Port checks are best effort, not reservations or firewall configuration. The running state describes the process, not game readiness. Hostforge does not install game dependencies (Java, Linux Steam libraries, etc.), configure networking, rotate logs, reconnect to processes after restart, or supervise entire process trees yet. Full live game installs and multiplayer connectivity have not been validated in CI; mocked download and subprocess tests cover the core paths.
+Port checks test IPv4 loopback and wildcard binds; they are best effort, not reservations or firewall configuration. IPv6 and game-specific secondary ports are not checked. The running state describes the process, not game readiness. Hostforge does not install game dependencies (Java, Linux Steam libraries, etc.), configure networking, rotate logs, reconnect to processes after restart, or supervise entire process trees yet. Full live game installs and multiplayer connectivity have not been validated in CI; mocked download and subprocess tests cover the core paths.
 
 ## Security
 

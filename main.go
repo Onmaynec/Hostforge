@@ -307,18 +307,24 @@ func checkPort(game string, port int) error {
 	if port == 0 {
 		return nil
 	}
-	address := fmt.Sprintf(":%d", port)
-	tcp, err := net.Listen("tcp", address)
-	if err != nil {
-		return fmt.Errorf("TCP port %d unavailable: %w", port, err)
+	if port < 1 || port > 65535 {
+		return fmt.Errorf("invalid port: %d", port)
 	}
-	defer tcp.Close()
-	if game == "cs2" || game == "custom" {
-		udp, err := net.ListenPacket("udp", address)
+	addresses := []string{"127.0.0.1", "0.0.0.0"}
+	for _, host := range addresses {
+		address := net.JoinHostPort(host, fmt.Sprint(port))
+		tcp, err := net.Listen("tcp4", address)
 		if err != nil {
-			return fmt.Errorf("UDP port %d unavailable: %w", port, err)
+			return fmt.Errorf("TCP port %d unavailable: %w", port, err)
 		}
-		udp.Close()
+		tcp.Close()
+		if game == "cs2" || game == "custom" {
+			udp, err := net.ListenPacket("udp4", address)
+			if err != nil {
+				return fmt.Errorf("UDP port %d unavailable: %w", port, err)
+			}
+			udp.Close()
+		}
 	}
 	return nil
 }
