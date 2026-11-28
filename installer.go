@@ -96,7 +96,7 @@ var installClient = &http.Client{
 	Timeout: 45 * time.Minute,
 	CheckRedirect: func(req *http.Request, via []*http.Request) error {
 		if len(via) >= 5 || !trustedURL(req.URL) {
-			return errors.New("untrusted download redirect")
+			return errors.New("Перенаправление на недоверенный адрес загрузки")
 		}
 		return nil
 	},
@@ -105,7 +105,7 @@ var installClient = &http.Client{
 func openDownload(ctx context.Context, client *http.Client, location string) (*http.Response, error) {
 	u, err := url.Parse(location)
 	if err != nil || !trustedURL(u) {
-		return nil, errors.New("untrusted download URL")
+		return nil, errors.New("Недоверенный адрес загрузки")
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, location, nil)
 	if err != nil {
@@ -117,7 +117,7 @@ func openDownload(ctx context.Context, client *http.Client, location string) (*h
 	}
 	if resp.StatusCode != http.StatusOK {
 		resp.Body.Close()
-		return nil, fmt.Errorf("download returned HTTP %d", resp.StatusCode)
+		return nil, fmt.Errorf("Сервер загрузки вернул HTTP %d", resp.StatusCode)
 	}
 	return resp, nil
 }
@@ -134,18 +134,18 @@ func metadata(ctx context.Context, location, digest string, target any) error {
 		return err
 	}
 	if len(data) > limit {
-		return errors.New("metadata exceeds size limit")
+		return errors.New("Размер метаданных превышает допустимый лимит")
 	}
 	sum := sha1.Sum(data)
 	if digest != "" && !strings.EqualFold(digest, hex.EncodeToString(sum[:])) {
-		return errors.New("metadata checksum mismatch")
+		return errors.New("Контрольная сумма метаданных не совпадает")
 	}
 	return json.Unmarshal(data, target)
 }
 
 func download(ctx context.Context, client *http.Client, item artifact, dest string, limit int64, progress func(int64, int64)) error {
 	if item.Size < 0 || item.Size > limit {
-		return errors.New("invalid download size")
+		return errors.New("Недопустимый размер загрузки")
 	}
 	resp, err := openDownload(ctx, client, item.URL)
 	if err != nil {
@@ -157,7 +157,7 @@ func download(ctx context.Context, client *http.Client, item artifact, dest stri
 		total = resp.ContentLength
 	}
 	if total > limit {
-		return errors.New("download exceeds size limit")
+		return errors.New("Размер загрузки превышает допустимый лимит")
 	}
 	if total > 0 {
 		if err := requireSpace(filepath.Dir(dest),uint64(total)); err != nil { return err }
@@ -178,7 +178,7 @@ func download(ctx context.Context, client *http.Client, item artifact, dest stri
 		if read > 0 {
 			n += int64(read)
 			if n > limit || (item.Size > 0 && n > item.Size) {
-				return errors.New("download exceeds expected size")
+				return errors.New("Загрузка превышает ожидаемый размер")
 			}
 			if _, err = writer.Write(buf[:read]); err != nil {
 				return err
@@ -193,10 +193,10 @@ func download(ctx context.Context, client *http.Client, item artifact, dest stri
 		}
 	}
 	if item.Size > 0 && item.Size != n {
-		return errors.New("download size mismatch")
+		return errors.New("Размер загруженного файла не совпадает")
 	}
 	if item.SHA1 != "" && !strings.EqualFold(item.SHA1, hex.EncodeToString(h.Sum(nil))) {
-		return errors.New("download checksum mismatch")
+		return errors.New("Контрольная сумма загруженного файла не совпадает")
 	}
 	if err := ctx.Err(); err != nil {
 		return err
@@ -212,22 +212,22 @@ func validateInstall(req *InstallRequest) error {
 	req.Version = strings.TrimSpace(req.Version)
 	req.Tool = strings.TrimSpace(req.Tool)
 	if req.Name == "" || len(req.Name) > 128 || !req.Consent || req.Port < 1 || req.Port > 65535 {
-		return errors.New("name, valid port and explicit consent are required")
+		return errors.New("Укажите название, допустимый порт и подтвердите согласие")
 	}
 	switch req.Game {
 	case "minecraft":
 		if req.Memory < 512 || req.Memory > 65536 || len(req.Version) > 64 || req.Version == "" {
-			return errors.New("select a release and 512–65536 MiB of memory")
+			return errors.New("Выберите версию и объём памяти от 512 до 65536 МиБ")
 		}
 	case "cs2":
 		if runtime.GOOS != "windows" && runtime.GOOS != "linux" {
-			return errors.New("CS2 installation requires Windows or Linux")
+			return errors.New("Для установки CS2 требуется Windows или Linux")
 		}
 	default:
-		return errors.New("unsupported installer")
+		return errors.New("Установка этой игры не поддерживается")
 	}
 	if req.Tool != "" && !filepath.IsAbs(req.Tool) {
-		return errors.New("tool path must be absolute")
+		return errors.New("Путь к инструменту должен быть абсолютным")
 	}
 	return nil
 }
@@ -238,7 +238,7 @@ func (a *App) installAPI(w http.ResponseWriter, r *http.Request) {
 		defer cancel()
 		var manifest versionManifest
 		if err := metadata(ctx, manifestURL, "", &manifest); err != nil {
-			http.Error(w, err.Error(), 502)
+			http.Error(w, "Ошибка: "+err.Error(), 502)
 			return
 		}
 		versions := []string{}
@@ -263,26 +263,26 @@ func (a *App) installAPI(w http.ResponseWriter, r *http.Request) {
 			reply(w, out)
 		case "POST":
 			if a.shuttingDown {
-				http.Error(w, "Hostforge is shutting down", 409)
+				http.Error(w, "Hostforge завершает работу", 409)
 				return
 			}
 			var req InstallRequest
 			if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 65536)).Decode(&req); err != nil {
-				http.Error(w, "invalid installation request", 400)
+				http.Error(w, "Неверные параметры установки", 400)
 				return
 			}
 			if err := validateInstall(&req); err != nil {
-				http.Error(w, err.Error(), 400)
+				http.Error(w, "Ошибка: "+err.Error(), 400)
 				return
 			}
 			for _, j := range a.jobs {
 				if j.State == "running" || j.State == "cancelling" {
-					http.Error(w, "An installation is already active", 409)
+					http.Error(w, "Уже выполняется другая установка", 409)
 					return
 				}
 			}
 			if err := checkPort(req.Game, req.Port); err != nil {
-				http.Error(w, err.Error(), 409)
+				http.Error(w, "Ошибка: "+err.Error(), 409)
 				return
 			}
 			if len(a.jobs) >= 30 {
@@ -291,7 +291,7 @@ func (a *App) installAPI(w http.ResponseWriter, r *http.Request) {
 			ctx, cancel := context.WithCancel(context.Background())
 			ident := id()
 			dir := filepath.Join(a.root, "installations", ident)
-			job := &InstallJob{ID: ident, Name: req.Name, Game: req.Game, State: "running", Stage: "Preparing", Directory: dir, cancel: cancel}
+			job := &InstallJob{ID: ident, Name: req.Name, Game: req.Game, State: "running", Stage: "Подготовка", Directory: dir, cancel: cancel}
 			if a.jobs == nil {
 				a.jobs = make(map[string]*InstallJob)
 			}
@@ -299,7 +299,7 @@ func (a *App) installAPI(w http.ResponseWriter, r *http.Request) {
 			go a.runInstall(ctx, job, req)
 			reply(w, job)
 		default:
-			http.Error(w, "Method not allowed", 405)
+			http.Error(w, "Метод запроса не поддерживается", 405)
 		}
 		return
 	}
@@ -316,7 +316,7 @@ func (a *App) installAPI(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	http.NotFound(w, r)
+	http.Error(w, "Ресурс не найден", http.StatusNotFound)
 }
 
 func (a *App) stage(job *InstallJob, stage string) {
@@ -354,7 +354,7 @@ func (a *App) runInstall(ctx context.Context, job *InstallJob, req InstallReques
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if ctx.Err() != nil {
-		job.State, job.Stage = "cancelled", "Cancelled"
+		job.State, job.Stage = "cancelled", "Отменено"
 		return
 	}
 	if err == nil {
@@ -365,10 +365,10 @@ func (a *App) runInstall(ctx context.Context, job *InstallJob, req InstallReques
 		}
 	}
 	if err != nil {
-		job.State, job.Error = "failed", err.Error()
+		job.State, job.Error = "failed", "Ошибка установки: "+err.Error()
 		return
 	}
-	job.State, job.Stage, job.ServerID = "complete", "Ready to start", s.ID
+	job.State, job.Stage, job.ServerID = "complete", "Готов к запуску", s.ID
 }
 
 func toolPath(path, fallback string) (string, error) {
@@ -385,7 +385,7 @@ func toolPath(path, fallback string) (string, error) {
 	}
 	st, err := os.Stat(path)
 	if err != nil || !st.Mode().IsRegular() {
-		return "", fmt.Errorf("tool not found: %s", path)
+		return "", fmt.Errorf("Инструмент не найден: %s", path)
 	}
 	return path, nil
 }
@@ -405,7 +405,7 @@ func javaMajor(output string) int {
 }
 
 func (a *App) installMinecraft(ctx context.Context, job *InstallJob, req InstallRequest, s *Server) error {
-	a.stage(job, "Resolving Minecraft release")
+	a.stage(job, "Получение сведений о версии Minecraft")
 	metaCtx, metaCancel := context.WithTimeout(ctx, 30*time.Second)
 	defer metaCancel()
 	var manifest versionManifest
@@ -424,7 +424,7 @@ func (a *App) installMinecraft(ctx context.Context, job *InstallJob, req Install
 		}
 	}
 	if selected.ID == "" || len(selected.SHA1) != 40 {
-		return errors.New("release not found or missing metadata checksum")
+		return errors.New("Версия не найдена или отсутствует контрольная сумма метаданных")
 	}
 	var details versionDetails
 	if err := metadata(metaCtx, selected.URL, selected.SHA1, &details); err != nil {
@@ -432,24 +432,24 @@ func (a *App) installMinecraft(ctx context.Context, job *InstallJob, req Install
 	}
 	item := details.Downloads.Server
 	if item.Size <= 0 || len(item.SHA1) != 40 {
-		return errors.New("no verifiable server download for this version")
+		return errors.New("Для этой версии нет проверяемой загрузки сервера")
 	}
-	a.stage(job, "Checking Java")
+	a.stage(job, "Проверка Java")
 	java, err := toolPath(req.Tool, "java")
 	if err != nil {
-		return errors.New("Java not found; install Java or select its executable")
+		return errors.New("Java не найдена; установите Java или укажите её исполняемый файл")
 	}
 	validation, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	output, err := exec.CommandContext(validation, java, "-version").CombinedOutput()
 	major := javaMajor(string(output))
 	if err != nil || major == 0 {
-		return errors.New("could not determine Java version")
+		return errors.New("Не удалось определить версию Java")
 	}
 	if required := details.JavaVersion.MajorVersion; required > 0 && major != required {
-		return fmt.Errorf("Minecraft %s requires Java %d; found Java %d", version, required, major)
+		return fmt.Errorf("Minecraft %s требует Java %d; обнаружена Java %d", version, required, major)
 	}
-	a.stage(job, "Downloading and verifying server.jar")
+	a.stage(job, "Загрузка и проверка server.jar")
 	if err := download(ctx, installClient, item, filepath.Join(s.Directory, "server.jar"), maxJarSize, a.progress(job)); err != nil {
 		return err
 	}
@@ -494,11 +494,11 @@ func extractSteamCMD(archive, directory string) (string, error) {
 			return "", closeErr
 		}
 		if n == 0 || n > 32<<20 || uint64(n) != entry.UncompressedSize64 {
-			return "", errors.New("invalid SteamCMD archive")
+			return "", errors.New("Некорректный архив SteamCMD")
 		}
 		return dest, nil
 	}
-	return "", errors.New("steamcmd.exe missing from archive")
+	return "", errors.New("В архиве отсутствует steamcmd.exe")
 }
 
 type installOutput struct {
@@ -521,7 +521,7 @@ func (o installOutput) Write(p []byte) (int, error) {
 }
 
 func (a *App) installCS2(ctx context.Context, job *InstallJob, req InstallRequest, s *Server) error {
-	a.stage(job, "Finding SteamCMD")
+	a.stage(job, "Поиск SteamCMD")
 	name := "steamcmd"
 	if runtime.GOOS == "windows" {
 		name = "steamcmd.exe"
@@ -529,9 +529,9 @@ func (a *App) installCS2(ctx context.Context, job *InstallJob, req InstallReques
 	steam, err := toolPath(req.Tool, name)
 	if err != nil {
 		if req.Tool != "" || runtime.GOOS != "windows" {
-			return errors.New("SteamCMD not found; install it or select its executable")
+			return errors.New("SteamCMD не найден; установите его или укажите исполняемый файл")
 		}
-		a.stage(job, "Downloading SteamCMD from Valve")
+		a.stage(job, "Загрузка SteamCMD с серверов Valve")
 		tools := filepath.Join(job.Directory, "steamcmd")
 		if err := os.Mkdir(tools, 0700); err != nil {
 			return err
@@ -546,7 +546,7 @@ func (a *App) installCS2(ctx context.Context, job *InstallJob, req InstallReques
 		}
 		os.Remove(archive)
 	}
-	a.stage(job, "SteamCMD: installing app 730")
+	a.stage(job, "SteamCMD: установка приложения 730")
 	installDir := filepath.Join(job.Directory, "server")
 	if err := os.Mkdir(installDir, 0700); err != nil {
 		return err
@@ -557,7 +557,7 @@ func (a *App) installCS2(ctx context.Context, job *InstallJob, req InstallReques
 	cmd.Stdout, cmd.Stderr = out, out
 	cmd.WaitDelay = 5*time.Second
 	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("SteamCMD failed: %w", err)
+		return fmt.Errorf("Ошибка SteamCMD: %w", err)
 	}
 	bin := filepath.Join(installDir, "game", "cs2.sh")
 	if runtime.GOOS == "windows" {
@@ -567,11 +567,11 @@ func (a *App) installCS2(ctx context.Context, job *InstallJob, req InstallReques
 	steamLog := job.Log
 	a.mu.Unlock()
 	if !strings.Contains(steamLog, "Success! App '730' fully installed.") && !strings.Contains(steamLog, "Success! App '730' already up to date.") {
-		return errors.New("SteamCMD did not report a successful installation; inspect install output")
+		return errors.New("SteamCMD не подтвердил успешную установку; проверьте журнал установки")
 	}
 	st, err := os.Stat(bin)
 	if err != nil || !st.Mode().IsRegular() {
-		return errors.New("CS2 executable not found after SteamCMD; inspect install output")
+		return errors.New("После работы SteamCMD не найден исполняемый файл CS2; проверьте журнал установки")
 	}
 	s.Executable, s.Directory, s.Version = bin, filepath.Dir(bin), "730"
 	s.BackupDirectory = installDir

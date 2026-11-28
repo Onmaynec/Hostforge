@@ -1,13 +1,13 @@
 ---
-name: Feature request
-about: Propose an improvement
-labels: enhancement
+name: Предложение функции
+about: Предложите улучшение Hostforge
+labels: улучшение
 ---
 
-## Problem
+## Проблема
 
-## Proposed behavior
+## Предлагаемое решение
 
-## Alternatives
+## Альтернативы
 
-## Relevant platform or game
+## Платформа или игра

@@ -1,23 +1,23 @@
-# Security policy
+# Политика безопасности
 
-## Supported versions
+## Поддерживаемые версии
 
-Security fixes target the latest version on `main`.
+Исправления безопасности выпускаются для актуальной версии в ветке `main`.
 
-## Threat model
+## Модель угроз
 
-Hostforge executes operator-selected programs under its own operating-system account. The panel binds exclusively to `127.0.0.1:8788`. Its session token and origin checks provide defense in depth, **not** multi-user authentication or process isolation. Anyone with access to the local machine must be considered trusted.
+Hostforge запускает выбранные оператором программы от имени своей учётной записи ОС. Панель слушает исключительно `127.0.0.1:8788`. Токен сеанса и проверка источника запросов обеспечивают дополнительную защиту, но **не заменяют многопользовательскую авторизацию или изоляцию процессов**. Доступ к локальной машине должен быть доверенным.
 
-Do not expose Hostforge via port forwarding, a reverse proxy, or a public bind address. Do not run it as administrator or root unless strictly necessary for a separately managed game installation.
+Не публикуйте Hostforge через проброс портов, обратный прокси или публичный сетевой адрес. Не запускайте его от имени администратора или root без необходимости для отдельно управляемой установки игры.
 
-Downloads are restricted to HTTPS URLs on the expected Mojang and Valve hosts, including redirect targets. Minecraft metadata and JARs are checked against the upstream SHA-1 values, and download sizes are bounded. SteamCMD uses its own validation for game content; its Windows bootstrap has no separate pinned checksum. Explicit consent is required before installation. Tool paths selected by the operator are trusted executable code.
+Загрузки ограничены HTTPS-адресами ожидаемых серверов Mojang и Valve, включая адреса перенаправлений. Метаданные и JAR Minecraft проверяются по SHA-1 из официальных метаданных; размер загрузок ограничен. SteamCMD самостоятельно проверяет игровые данные; для его загрузчика Windows нет отдельной закреплённой контрольной суммы. Перед установкой требуется явное согласие пользователя. Выбранные пути к инструментам считаются доверенным исполняемым кодом.
 
-## Process and storage safety
+## Безопасность процессов и хранения
 
-Launch settings are trusted local executable paths. Restart policy is opt-in, bounded, and suppressed after manual stop. Windows Job Object attachment is best effort; Unix force-stop targets the tracked process group. Neither provides a security sandbox. Keep the manager restricted to a trusted account.
+Параметры запуска указывают на доверенные локальные программы. Автоперезапуск включается явно, ограничен числом попыток и отменяется при ручной остановке. Привязка Windows Job Object выполняется по возможности; в Unix принудительная остановка адресуется отслеживаемой группе процессов. Ни один механизм не является песочницей безопасности.
 
-Offline backups require stopped server records and a separate archive destination. Restore rejects traversal paths, non-regular archive entries, duplicate file writes and excessive declared sizes; extraction uses a fresh directory and never overwrites an existing server. Backup archives may contain save data, credentials or other private configuration and must be treated as sensitive. Hostforge does not upload them.
+Резервные копии создаются для остановленных серверов в отдельной папке. При восстановлении отклоняются пути за пределами папки назначения, неподдерживаемые типы элементов, повторная запись файлов и превышение лимита размера. Архив распаковывается в новую папку и не перезаписывает существующий сервер. В копиях могут находиться сохранения, учётные данные и приватные настройки — обращайтесь с ними как с конфиденциальными файлами. Hostforge не отправляет архивы в интернет.
 
-## Reporting security concerns
+## Сообщение об уязвимости
 
-Do not post exploit details, credentials, or confidential logs in public issues. Use the repository's private vulnerability reporting capability where available, or reach the maintainer through a private channel. Include an affected version, platform, impact and minimal reproduction.
+Не публикуйте детали эксплуатации, пароли или конфиденциальные журналы в открытых задачах. По возможности используйте приватное сообщение об уязвимости в GitHub или свяжитесь с сопровождающим проекта через закрытый канал. Укажите версию, платформу, последствия и минимальные шаги воспроизведения.

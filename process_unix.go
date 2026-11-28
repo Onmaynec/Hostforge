@@ -21,7 +21,7 @@ func attachProcess(cmd *exec.Cmd) (processTree, error) {
 }
 
 func (t processTree) label() string {
-	return "process group"
+	return "группа процессов"
 }
 
 func (t processTree) kill(p *os.Process) error {

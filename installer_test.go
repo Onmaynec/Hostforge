@@ -172,7 +172,7 @@ func TestGracefulStop(t *testing.T) {
 		rt, exit := a.running[s.ID], a.lastExit[s.ID]
 		a.mu.Unlock()
 		if rt == nil {
-			if exit != "Exited normally" { t.Fatal(exit) }
+			if exit != "Процесс завершился штатно" { t.Fatal(exit) }
 			return
 		}
 		time.Sleep(20*time.Millisecond)

@@ -1,50 +1,63 @@
-# Changelog
+# История изменений
+
+## [0.3.1] - 2026-11-29
+
+### Изменено
+
+- Веб-интерфейс, статусы, формы, предупреждения, установщик и сообщения Hostforge переведены на русский.
+- Документация, дорожная карта, шаблоны задач и инструкции полностью локализованы.
+- Добавлен русский перевод лицензии MIT; оригинальный текст лицензии не изменён.
+- Имена полей API, коды состояний, пути хранения и формат реестра сохранены.
+
+### Обновление
+
+Остановите серверы перед обновлением. Сохраните папку `data/` и замените файлы программы новой сборкой. Вывод Java, SteamCMD и операционной системы зависит от их собственной локализации.
 
 ## [0.3.0] - 2026-11-28
 
-### Added
+### Добавлено
 
-- Per-server restart policies with a bounded retry budget, configurable delay and cancellation.
-- Process IDs, start time, supervision status and overdue shutdown warnings.
-- Unix process-group force-stop and Windows Job Object supervision with explicit direct-process fallback.
-- Stopped-server record editing and non-destructive removal.
-- Four 4 MiB log segments per server, previous-log selection, and legacy log trimming.
-- Offline ZIP backups, free-space preflight, progress and restore into a new directory.
-- Registry validation and atomic replacement with corrupt-file preservation.
-- Coordinated Ctrl+C shutdown and cancellation of queued restarts.
-- Dashboard management dialog and tests covering migration, restart limits, force-stop, rotation and archive safety.
+- Политика перезапуска для каждого сервера с лимитом попыток, задержкой и отменой.
+- PID, время запуска, состояние управления процессами и предупреждение о превышении времени остановки.
+- Принудительное завершение групп процессов Unix и поддержка Windows Job Object с явным переходом к завершению только основного процесса при невозможности привязки.
+- Редактирование записей остановленных серверов и удаление записей без удаления файлов.
+- Четыре сегмента журнала по 4 МиБ, выбор предыдущих журналов и обрезка старых больших логов.
+- Резервные копии ZIP остановленных серверов, проверка места, прогресс и восстановление в отдельную папку.
+- Проверка реестра, атомарная запись и сохранение повреждённого файла при ошибке чтения.
+- Согласованное завершение по Ctrl+C и отмена ожидающих перезапусков.
+- Окно управления сервером и тесты миграции, перезапуска, принудительного завершения, ротации журналов и безопасности архивов.
 
-### Upgrade notes
+### Обновление
 
-Preserve the `data/` directory. Existing records default to restart policy **Never**; the backup source defaults to the working directory. Review the source before backing up an older CS2 installation. Stop servers before upgrading.
+Сохраните папку `data/`. Для существующих записей по умолчанию выбран режим перезапуска «Никогда», а источником резервной копии становится рабочая папка. Перед копированием старых установок CS2 проверьте путь. Остановите серверы перед обновлением.
 
-Process reattachment, resumable game installs and live-game smoke tests remain open. Windows Job Object attachment is best effort; external processes and detached descendants are not fully supervised.
+Повторное подключение к процессам, продолжение прерванных установок и проверки реальных игровых серверов остаются открытыми задачами. Привязка Windows Job Object выполняется по возможности; внешние и отделившиеся дочерние процессы отслеживаются не полностью.
 
 ## [0.2.0] - 2026-11-28
 
-### Added
+### Добавлено
 
-- Guided Minecraft Java installation with official release selection, Java version checks, EULA consent, and verified server JAR downloads.
-- Experimental CS2 installation through SteamCMD, including Windows bootstrap download, anonymous installation and validation of app 730.
-- Installation status, byte-level download progress, cancellation and SteamCMD output.
-- Separate installation folders and registration only after successful installation.
-- Optional TCP/UDP port availability checks before launch.
-- Graceful stop requests for Minecraft and CS2; force stop remains an explicit separate action.
-- Last process exit result and improved dashboard connection status.
-- Tests for download integrity, consent, port conflicts, Java parsing and process shutdown.
+- Установка Minecraft Java с выбором официальной версии, проверкой Java, подтверждением EULA и проверкой серверного JAR.
+- Экспериментальная установка CS2 через SteamCMD: загрузчик Windows, анонимный вход и проверка приложения 730.
+- Статусы установки, прогресс загрузки в байтах, отмена и вывод SteamCMD.
+- Отдельные папки установки и добавление сервера в реестр только после успешного завершения.
+- Необязательная проверка доступности TCP/UDP-портов перед запуском.
+- Штатные команды остановки Minecraft и CS2; принудительное завершение выделено в отдельное действие.
+- Результат последнего завершения и улучшенный статус подключения панели.
+- Тесты целостности загрузок, согласия с условиями, конфликтов портов, определения версии Java и остановки процессов.
 
-### Notes
+### Примечания
 
-Keep the existing `data/` directory when upgrading. Windows is the packaged platform; Linux and macOS can build from source. CS2 requires Windows or Linux. Game binaries and prerequisites are not bundled. Live game installs and multiplayer connections are not covered by the automated test suite.
+Сохраните папку `data/` при обновлении. Готовый архив доступен для Windows; Linux и macOS поддерживают сборку из исходников. CS2 требует Windows или Linux. Игры и их зависимости не входят в дистрибутив. Реальные установки и подключение игроков не покрыты автоматическими тестами.
 
 ## [0.1.0] - 2026-11-28
 
-Initial public foundation release.
+Первый публичный выпуск базовой версии.
 
-- Persistent local registry for Minecraft Java, CS2 and custom server processes.
-- Launch, process state, force stop and recent console output.
-- Local browser workspace without external runtime dependencies.
-- Loopback-only HTTP API, per-session token, origin validation and response hardening.
-- Cross-platform CI and automatic Windows release packaging.
+- Постоянный локальный реестр Minecraft Java, CS2 и пользовательских серверов.
+- Запуск, состояние процесса, принудительное завершение и последние записи консоли.
+- Локальная браузерная панель без дополнительных зависимостей.
+- HTTP API только на локальном адресе, токен сеанса, проверка источника запросов и защитные заголовки.
+- Проверки на трёх ОС и автоматическая сборка Windows-архива.
 
-Game installation and graceful shutdown are not included in this release.
+Установка игр и штатная остановка в этой версии ещё не реализованы.

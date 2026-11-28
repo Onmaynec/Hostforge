@@ -63,7 +63,7 @@ func (a *App) save() error {
 	}
 	p := filepath.Join(a.root, "servers.json")
 	if len(b) > 16<<20 {
-		return fmt.Errorf("registry exceeds 16 MiB")
+		return fmt.Errorf("Размер реестра превышает 16 МиБ")
 	}
 	f, e := os.CreateTemp(a.root, ".registry-*")
 	if e != nil {
@@ -89,18 +89,18 @@ func reply(w http.ResponseWriter, v any) {
 
 func (a *App) api(w http.ResponseWriter, r *http.Request) {
 	if a.token == "" || subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Hostforge-Token")), []byte(a.token)) != 1 {
-		http.Error(w, "Unauthorized", 403)
+		http.Error(w, "Доступ запрещён", 403)
 		return
 	}
 	if r.Method != "GET" && r.Header.Get("Origin") != "http://127.0.0.1:8788" {
-		http.Error(w, "Invalid origin", http.StatusForbidden)
+		http.Error(w, "Недопустимый источник запроса", http.StatusForbidden)
 		return
 	}
 	a.mu.Lock()
 	closing := a.shuttingDown
 	a.mu.Unlock()
 	if closing && r.Method != "GET" && !strings.HasSuffix(r.URL.Path, "/stop") && !strings.HasSuffix(r.URL.Path, "/force-stop") && !strings.HasSuffix(r.URL.Path, "/cancel") {
-		http.Error(w, "Hostforge is shutting down", 409)
+		http.Error(w, "Hostforge завершает работу", 409)
 		return
 	}
 	if r.URL.Path == "/api/install" || strings.HasPrefix(r.URL.Path, "/api/install/") || r.URL.Path == "/api/minecraft/versions" {
@@ -115,7 +115,7 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !strings.HasPrefix(r.URL.Path, "/api/servers/") {
-		http.NotFound(w, r)
+		http.Error(w, "Ресурс не найден", http.StatusNotFound)
 		return
 	}
 	parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/api/servers/"), "/")
@@ -133,49 +133,49 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) {
 		switch parts[1] {
 		case "logs":
 			if r.Method != "GET" {
-				http.Error(w, "Method not allowed", 405)
+				http.Error(w, "Метод запроса не поддерживается", 405)
 				return
 			}
 			a.logAPI(w, r, s)
 		case "start", "stop", "force-stop":
 			if r.Method != "POST" {
-				http.Error(w, "Method not allowed", 405)
+				http.Error(w, "Метод запроса не поддерживается", 405)
 				return
 			}
 			a.processAPI(w, s, parts[1])
 		case "backups", "restore":
 			a.backupAPI(w, r, s, parts[1])
 		default:
-			http.NotFound(w, r)
+			http.Error(w, "Ресурс не найден", http.StatusNotFound)
 		}
 		return
 	}
-	http.NotFound(w, r)
+	http.Error(w, "Ресурс не найден", http.StatusNotFound)
 }
 
 func main() {
 	root, err := filepath.Abs("data")
 	if err != nil {
-		log.Fatal(err)
+		log.Fatalf("Ошибка Hostforge: %v", err)
 	}
 	if err := os.MkdirAll(root, 0700); err != nil {
-		log.Fatal(err)
+		log.Fatalf("Ошибка Hostforge: %v", err)
 	}
 	a := &App{root: root, running: map[string]*Runtime{}, token: id(), jobs: map[string]*InstallJob{}, lastExit: map[string]string{}}
 	if err := a.loadRegistry(); err != nil {
-		log.Fatalf("Registry could not be loaded; existing file was preserved: %v", err)
+		log.Fatalf("Не удалось загрузить реестр; исходный файл сохранён: %v", err)
 	}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/", a.api)
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/" {
-			http.NotFound(w, r)
+			http.Error(w, "Ресурс не найден", http.StatusNotFound)
 			return
 		}
 		b, e := os.ReadFile("web/index.html")
 		if e != nil {
-			http.Error(w, e.Error(), 500)
+			http.Error(w, "Ошибка: "+e.Error(), 500)
 			return
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -184,12 +184,12 @@ func main() {
 	})
 	l, e := net.Listen("tcp4", "127.0.0.1:8788")
 	if e != nil {
-		log.Fatal(e)
+		log.Fatalf("Не удалось запустить Hostforge: %v", e)
 	}
-	log.Println("Hostforge: http://127.0.0.1:8788")
+	log.Println("Панель Hostforge: http://127.0.0.1:8788")
 	server := &http.Server{ReadHeaderTimeout: 5 * time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Host != "127.0.0.1:8788" {
-			http.Error(w, "Invalid host", 403)
+			http.Error(w, "Недопустимый адрес узла", 403)
 			return
 		}
 		w.Header().Set("X-Content-Type-Options", "nosniff")
@@ -224,7 +224,7 @@ func main() {
 		server.Shutdown(ctx)
 	}()
 	if err := server.Serve(l); err != nil && err != http.ErrServerClosed {
-		log.Fatal(err)
+		log.Fatalf("Ошибка Hostforge: %v", err)
 	}
 }
 
@@ -233,20 +233,20 @@ func checkPort(game string, port int) error {
 		return nil
 	}
 	if port < 1 || port > 65535 {
-		return fmt.Errorf("invalid port: %d", port)
+		return fmt.Errorf("Недопустимый порт: %d", port)
 	}
 	addresses := []string{"127.0.0.1", "0.0.0.0"}
 	for _, host := range addresses {
 		address := net.JoinHostPort(host, fmt.Sprint(port))
 		tcp, err := net.Listen("tcp4", address)
 		if err != nil {
-			return fmt.Errorf("TCP port %d unavailable: %w", port, err)
+			return fmt.Errorf("TCP-порт %d недоступен: %w", port, err)
 		}
 		tcp.Close()
 		if game == "cs2" || game == "custom" {
 			udp, err := net.ListenPacket("udp4", address)
 			if err != nil {
-				return fmt.Errorf("UDP port %d unavailable: %w", port, err)
+				return fmt.Errorf("UDP-порт %d недоступен: %w", port, err)
 			}
 			udp.Close()
 		}

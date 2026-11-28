@@ -1,21 +1,21 @@
 ---
-name: Bug report
-about: Report a reproducible issue
-labels: bug
+name: Сообщение об ошибке
+about: Опишите воспроизводимую проблему
+labels: ошибка
 ---
 
-## Version and operating system
+## Версия и операционная система
 
-## Reproduction steps
+## Шаги воспроизведения
 
 1.
 2.
 3.
 
-## Actual behavior
+## Фактическое поведение
 
-## Expected behavior
+## Ожидаемое поведение
 
-## Logs
+## Журналы
 
-Remove secrets and sensitive details.
+Удалите пароли, токены и конфиденциальные данные.

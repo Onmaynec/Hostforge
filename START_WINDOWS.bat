@@ -1,4 +1,7 @@
 @echo off
+chcp 65001 >nul
 cd /d "%~dp0"
 hostforge.exe
-pause
+echo.
+echo Нажмите любую клавишу, чтобы закрыть окно.
+pause >nul

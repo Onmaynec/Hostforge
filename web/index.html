@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="en">
+<html lang="ru">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Hostforge — Server workspace</title>
+<title>Hostforge — Управление серверами</title>
 <style>
 :root{color-scheme:dark;font-family:Inter,ui-sans-serif,system-ui,-apple-system,Segoe UI,sans-serif;background:#070707;color:#f3f3f3}
 *{box-sizing:border-box}body{margin:0}button,input,textarea,select{font:inherit}button{cursor:pointer}
@@ -41,82 +41,83 @@ small.note{color:#747474;font-size:11px}details[open] summary{margin-bottom:20px
 @media(max-width:530px){form{grid-template-columns:1fr}.metrics{grid-template-columns:repeat(2,1fr)}.metrics .metric:last-child{display:none}h1{font-size:28px}}
 [hidden]{display:none!important}.wide{grid-column:1/-1}.help{font-size:12px;line-height:1.55;color:#9c9c9c;align-self:center}.consent{flex-direction:row;align-items:flex-start;line-height:1.6}.consent input{margin-top:4px;accent-color:#fff}.consent a{color:#ddd}.job{border-top:1px solid #292929;padding:16px 0 0;margin-top:18px}.job-head{display:flex;gap:10px;justify-content:space-between;align-items:center;flex-wrap:wrap}.job p{font-size:12px;color:#aaa;overflow-wrap:anywhere;margin:9px 0}.job progress{width:100%;height:8px;accent-color:#ddd;margin:10px 0}.job pre{min-height:0;max-height:180px}.job details{margin:9px 0}.job strong{font-size:13px}button:disabled{opacity:.5;cursor:not-allowed}.badge.live{border-color:#aaa;color:white}.server{grid-template-columns:minmax(110px,1fr) 115px 105px minmax(160px,auto)}.server .last-exit{font-size:10px;color:#aaa}.error{position:sticky;bottom:12px;background:#141414;padding:10px 12px;border-radius:6px}.error:empty{display:none}@media(max-width:900px){.server{grid-template-columns:1fr auto}} 
 .side-links{display:grid;margin:16px 4px;gap:8px}.side-links a{color:#a7a7a7;font-size:12px;padding:6px 10px;text-decoration:none;border-radius:6px}.side-links a:hover{background:#191919;color:#fff}.server .actions{justify-content:flex-end}.server .badge{white-space:nowrap;width:max-content}.server .last-exit{overflow-wrap:anywhere}.panel-head select{padding:7px 10px;font-size:11px}.dialog-head{display:flex;justify-content:space-between;align-items:center;gap:12px;padding-bottom:15px;border-bottom:1px solid #303030}.dialog-head h2{font-size:24px;margin-top:7px}.dialog-section{padding:20px 0;border-bottom:1px solid #303030}.dialog-section h3{font-size:14px;margin:0 0 14px}.dialog-section .panel-head h3{margin:0}dialog{background:#101010;border:1px solid #3a3a3a;color:#f3f3f3;padding:24px;width:min(740px,calc(100% - 24px));max-height:90vh;overflow:auto;border-radius:14px}dialog::backdrop{background:#000b;backdrop-filter:blur(3px)}#edit-form{display:block}fieldset{border:0;padding:0;margin:0;display:grid;grid-template-columns:1fr 1fr;gap:13px;min-width:0}fieldset:disabled{opacity:.65}.action-line{display:flex;gap:8px;flex-wrap:wrap}.backup-item{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 0;border-top:1px solid #2a2a2a}.backup-item strong,.backup-item small{display:block;overflow-wrap:anywhere}.backup-item small{font-size:11px;color:#a6a6a6;margin-top:5px}.backup-item>div{min-width:0}.backup-item strong{font-size:12px}.backup-job{padding:12px;border:1px solid #333;border-radius:8px;margin:10px 0;color:#bbb;font-size:12px;overflow-wrap:anywhere}.backup-job b{color:white;display:block;margin-bottom:6px}@media(max-width:900px){.side-links{display:none}.server .actions{justify-content:flex-start}}@media(max-width:530px){fieldset{grid-template-columns:1fr}dialog{padding:16px}.backup-item{align-items:flex-start;flex-direction:column}} 
+@media(min-width:901px){.server{grid-template-columns:minmax(100px,1fr) minmax(85px,.65fr) minmax(115px,auto) minmax(205px,1.5fr)}}.server .badge{white-space:normal;max-width:155px}.server strong,.server .game{overflow-wrap:anywhere}.actions button{white-space:normal}.panel-head{flex-wrap:wrap}.dialog-head h2{overflow-wrap:anywhere} 
 </style>
 </head>
 <body>
 <div class="shell">
-<aside><div class="logo"><span>H</span>HOSTFORGE</div><div class="nav">Server workspace</div><div class="side-links"><a href="#servers-panel">Servers</a><a href="#install-panel">Install</a><a href="#console-panel">Console</a></div><div class="foot">LOCAL NODE<br>127.0.0.1:8788<br>VERSION 0.3.0</div></aside>
+<aside><div class="logo"><span>H</span>HOSTFORGE</div><div class="nav">Управление серверами</div><div class="side-links"><a href="#servers-panel">Серверы</a><a href="#install-panel">Установка</a><a href="#console-panel">Консоль</a></div><div class="foot">ЛОКАЛЬНЫЙ УЗЕЛ<br>127.0.0.1:8788<br>ВЕРСИЯ 0.3.1</div></aside>
 <main>
-<div class="kicker">Infrastructure / Overview</div>
-<h1>Server workspace</h1>
-<p class="sub">Deploy and operate dedicated game servers on this machine.</p>
+<div class="kicker">Инфраструктура / Обзор</div>
+<h1>Управление серверами</h1>
+<p class="sub">Установка и управление выделенными игровыми серверами на этом компьютере.</p>
 <div class="metrics">
-<div class="metric"><small>Registered servers</small><b id="total">0</b></div>
-<div class="metric"><small>Running now</small><b id="running">0</b></div>
-<div class="metric"><small>Node status</small><b style="font-size:17px;padding-top:10px" id="connection">Connecting…</b></div>
+<div class="metric"><small>Зарегистрировано</small><b id="total">0</b></div>
+<div class="metric"><small>Работают сейчас</small><b id="running">0</b></div>
+<div class="metric"><small>Состояние узла</small><b style="font-size:17px;padding-top:10px" id="connection">Подключение…</b></div>
 </div>
 <section class="panel" id="servers-panel">
-<div class="panel-head"><h2>Servers</h2><button id="refresh">Refresh</button></div>
-<div id="servers" aria-live="polite"><div class="empty">Loading registered servers…</div></div>
+<div class="panel-head"><h2>Серверы</h2><button id="refresh">Обновить</button></div>
+<div id="servers" aria-live="polite"><div class="empty">Загрузка списка серверов…</div></div>
 </section>
 <section class="panel" id="install-panel">
-<div class="panel-head"><h2>Install a game server</h2><span class="badge">GUIDED SETUP</span></div>
+<div class="panel-head"><h2>Установка игрового сервера</h2><span class="badge">МАСТЕР УСТАНОВКИ</span></div>
 <form id="installer">
-<label>Name<input name="name" maxlength="128" placeholder="Weekend server" required></label>
-<label>Game<select name="game" id="installgame"><option value="minecraft">Minecraft Java</option><option value="cs2">Counter-Strike 2</option></select></label>
-<label id="versionfield">Release<select name="version" id="versions"><option value="latest">Latest stable</option></select><span><button type="button" id="loadversions">Load release list</button></span></label>
-<label id="memoryfield">Memory limit (MiB)<input type="number" name="memory" min="512" max="65536" step="1" value="2048"></label>
-<label class="wide" id="toolfield"><span id="toolcaption">Java executable (optional absolute path)</span><input name="tool" placeholder="Auto-detect from PATH"></label>
-<label>Server port<input name="port" type="number" min="1" max="65535" value="25565" required></label>
-<div class="help" id="gamehelp">Downloads the selected vanilla release from Mojang. A matching Java installation is required.</div>
-<label class="wide consent"><input name="consent" type="checkbox" required> <span id="consenttext">I accept the <a href="https://www.minecraft.net/en-us/eula" target="_blank" rel="noopener noreferrer">Minecraft EULA</a> and <a href="https://www.minecraft.net/en-us/privacy" target="_blank" rel="noopener noreferrer">privacy terms</a> and authorize the server download.</span></label>
-<div class="wide"><button class="primary" type="submit" id="installbutton">Install server</button><p class="help">New installations use an isolated folder under data/installations. Existing worlds are not modified.</p></div>
+<label>Название<input name="name" maxlength="128" placeholder="Сервер на выходные" required></label>
+<label>Игра<select name="game" id="installgame"><option value="minecraft">Minecraft Java</option><option value="cs2">Counter-Strike 2</option></select></label>
+<label id="versionfield">Версия<select name="version" id="versions"><option value="latest">Последняя стабильная</option></select><span><button type="button" id="loadversions">Загрузить список версий</button></span></label>
+<label id="memoryfield">Лимит памяти (МиБ)<input type="number" name="memory" min="512" max="65536" step="1" value="2048"></label>
+<label class="wide" id="toolfield"><span id="toolcaption">Исполняемый файл Java (необязательный абсолютный путь)</span><input name="tool" placeholder="Автоматический поиск в PATH"></label>
+<label>Порт сервера<input name="port" type="number" min="1" max="65535" value="25565" required></label>
+<div class="help" id="gamehelp">Загружает выбранную ванильную версию с серверов Mojang. Требуется подходящая версия Java.</div>
+<label class="wide consent"><input name="consent" type="checkbox" required> <span id="consenttext">Я принимаю <a href="https://www.minecraft.net/en-us/eula" target="_blank" rel="noopener noreferrer">лицензионное соглашение Minecraft</a> и <a href="https://www.minecraft.net/en-us/privacy" target="_blank" rel="noopener noreferrer">условия конфиденциальности</a> и разрешаю загрузку сервера.</span></label>
+<div class="wide"><button class="primary" type="submit" id="installbutton">Установить сервер</button><p class="help">Для новой установки создаётся отдельная папка в data/installations. Существующие миры не изменяются.</p></div>
 </form>
 <div id="jobs" aria-live="polite"></div>
 </section>
 <section class="panel">
-<details id="add"><summary>+ Register existing server</summary>
+<details id="add"><summary>+ Добавить существующий сервер</summary>
 <form id="form">
-<label>Name<input name="name" maxlength="128" placeholder="My Minecraft Server" required></label>
-<label>Game<select name="game"><option value="minecraft">Minecraft Java</option><option value="cs2">Counter-Strike 2</option><option value="custom">Custom process</option></select></label>
-<label class="wide">Executable (absolute path)<input name="executable" placeholder="C:\Program Files\Java\bin\java.exe" required></label>
-<label class="wide">Working directory (absolute path)<input name="directory" placeholder="C:\GameServers\minecraft" required></label>
-<label>Port (optional preflight check)<input name="port" type="number" min="0" max="65535" placeholder="0 = skip"></label>
-<label class="wide">Arguments (one per line)<textarea name="args" rows="4" placeholder="-Xmx2G&#10;-jar&#10;server.jar&#10;nogui"></textarea></label>
-<label class="wide"><span><button type="submit" class="primary">Register server</button></span><small class="note">The executable and directory must already exist. Port is checked but does not change your game configuration.</small></label>
+<label>Название<input name="name" maxlength="128" placeholder="Мой сервер Minecraft" required></label>
+<label>Игра<select name="game"><option value="minecraft">Minecraft Java</option><option value="cs2">Counter-Strike 2</option><option value="custom">Пользовательский процесс</option></select></label>
+<label class="wide">Исполняемый файл (абсолютный путь)<input name="executable" placeholder="C:\Program Files\Java\bin\java.exe" required></label>
+<label class="wide">Рабочая папка (абсолютный путь)<input name="directory" placeholder="C:\GameServers\minecraft" required></label>
+<label>Порт (необязательная проверка)<input name="port" type="number" min="0" max="65535" placeholder="0 — пропустить"></label>
+<label class="wide">Аргументы (по одному на строку)<textarea name="args" rows="4" placeholder="-Xmx2G&#10;-jar&#10;server.jar&#10;nogui"></textarea></label>
+<label class="wide"><span><button type="submit" class="primary">Добавить сервер</button></span><small class="note">Исполняемый файл и папка должны существовать. Проверка порта не изменяет настройки игры.</small></label>
 </form></details>
 </section>
-<section class="panel" id="console-panel"><div class="panel-head"><h2 id="logtitle">Console output</h2><div class="actions"><select id="logarchive" aria-label="Log archive"><option value="0">Current log</option></select><span class="badge">LAST 64 KiB</span></div></div>
-<pre id="logs">Select a server to inspect its output.</pre></section>
+<section class="panel" id="console-panel"><div class="panel-head"><h2 id="logtitle">Журнал сервера</h2><div class="actions"><select id="logarchive" aria-label="Архив журнала"><option value="0">Текущий журнал</option></select><span class="badge">ПОСЛЕДНИЕ 64 КиБ</span></div></div>
+<pre id="logs">Выберите сервер для просмотра журнала.</pre></section>
 <p id="error" class="error" role="alert"></p>
 </main></div>
 <dialog id="manager">
-<div class="dialog-head"><div><div class="kicker">Server / Operations</div><h2 id="manage-title">Server settings</h2></div><button id="close-manager" type="button">Close</button></div>
+<div class="dialog-head"><div><div class="kicker">Сервер / Управление</div><h2 id="manage-title">Настройки сервера</h2></div><button id="close-manager" type="button">Закрыть</button></div>
 <p id="manage-state" class="help"></p>
 <div class="dialog-section">
-<h3>Launch configuration</h3>
+<h3>Параметры запуска</h3>
 <form id="edit-form">
 <fieldset id="edit-fields">
-<label>Name<input name="name" required maxlength="128"></label>
-<label>Game<select name="game"><option value="minecraft">Minecraft Java</option><option value="cs2">Counter-Strike 2</option><option value="custom">Custom process</option></select></label>
-<label class="wide">Executable (absolute path)<input name="executable" required></label>
-<label class="wide">Working directory<input name="directory" required></label>
-<label class="wide">Arguments (one per line)<textarea name="args" rows="4"></textarea></label>
-<label>Port<input name="port" type="number" min="0" max="65535"></label>
-<label>Restart policy<select name="restart_policy"><option value="never">Never</option><option value="on-failure">On failure</option><option value="always">Always</option></select></label>
-<label>Retry limit<input name="restart_limit" type="number" min="1" max="20" required></label>
-<label>Restart delay (seconds)<input name="restart_delay" type="number" min="1" max="300" required></label>
-<label>Stop timeout (seconds)<input name="stop_timeout" type="number" min="5" max="300" required></label>
-<label class="wide">Backup source directory<input name="backup_directory" required></label>
-<div class="wide action-line"><button type="submit" class="primary">Save configuration</button><button type="button" id="delete-record">Remove registration</button></div>
+<label>Название<input name="name" required maxlength="128"></label>
+<label>Игра<select name="game"><option value="minecraft">Minecraft Java</option><option value="cs2">Counter-Strike 2</option><option value="custom">Пользовательский процесс</option></select></label>
+<label class="wide">Исполняемый файл (абсолютный путь)<input name="executable" required></label>
+<label class="wide">Рабочая папка<input name="directory" required></label>
+<label class="wide">Аргументы (по одному на строку)<textarea name="args" rows="4"></textarea></label>
+<label>Порт<input name="port" type="number" min="0" max="65535"></label>
+<label>Политика перезапуска<select name="restart_policy"><option value="never">Никогда</option><option value="on-failure">При сбое</option><option value="always">Всегда</option></select></label>
+<label>Лимит повторных попыток<input name="restart_limit" type="number" min="1" max="20" required></label>
+<label>Задержка перезапуска (секунды)<input name="restart_delay" type="number" min="1" max="300" required></label>
+<label>Время ожидания остановки (секунды)<input name="stop_timeout" type="number" min="5" max="300" required></label>
+<label class="wide">Папка для резервного копирования<input name="backup_directory" required></label>
+<div class="wide action-line"><button type="submit" class="primary">Сохранить настройки</button><button type="button" id="delete-record">Удалить запись</button></div>
 </fieldset>
 </form>
-<p class="help">Port checks do not change game settings. Stop timeout only warns; it never forces a kill. Removing a registration preserves every file.</p>
+<p class="help">Проверка порта не меняет игровые настройки. Превышение времени остановки вызывает только предупреждение. Удаление записи сохраняет все файлы.</p>
 </div>
 <div class="dialog-section">
-<div class="panel-head"><h3>Offline backups</h3><button class="primary" type="button" id="create-backup">Create backup</button></div>
+<div class="panel-head"><h3>Резервные копии остановленного сервера</h3><button class="primary" type="button" id="create-backup">Создать копию</button></div>
 <p class="help" id="backup-source"></p>
-<p class="help">Stop the server first. ZIP copies may require substantial free disk space. Restore creates a separate directory and never overwrites the original.</p>
+<p class="help">Сначала остановите сервер. ZIP-архивы могут занимать много места. Восстановление создаёт отдельную папку и не перезаписывает исходные файлы.</p>
 <div id="backup-job"></div><div id="backup-list"></div>
 </div>
 <p id="manager-error" class="error" role="alert"></p>
@@ -125,16 +126,23 @@ small.note{color:#747474;font-size:11px}details[open] summary{margin-bottom:20px
 const token='TOKEN_PLACEHOLDER';
 let selected=null,refreshing=false,serverSnapshot='',jobSnapshot='',managed=null,backupSnapshot='',currentServers=[];
 const $=id=>document.getElementById(id);
+const gameNames={minecraft:'Minecraft Java',cs2:'Counter-Strike 2',custom:'Пользовательский процесс'};
+const stateNames={running:'Выполняется',cancelling:'Отмена…',cancelled:'Отменено',failed:'Ошибка',complete:'Завершено'};
+const kindNames={backup:'Создание копии',restore:'Восстановление'};
+const nameOf=(names,key)=>names[key]||'Неизвестно';
+const mib=bytes=>(bytes/1048576).toLocaleString('ru-RU',{minimumFractionDigits:1,maximumFractionDigits:1});
 const el=(tag,text,cls)=>{const node=document.createElement(tag);if(text!==undefined)node.textContent=text;if(cls)node.className=cls;return node;};
 async function api(path,method='GET',body){
- const response=await fetch('/api/'+path,{method,headers:{'X-Hostforge-Token':token,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
+ let response;
+ try{response=await fetch('/api/'+path,{method,headers:{'X-Hostforge-Token':token,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});}
+ catch{throw new Error('Не удалось связаться с Hostforge.');}
  if(!response.ok)throw new Error((await response.text()).trim());
- return response.json();
+ try{return await response.json();}catch{throw new Error('Получен некорректный ответ Hostforge.');}
 }
 function action(label,onClick){const b=el('button',label);b.type='button';b.onclick=()=>run(onClick);return b;}
 function renderServers(list){
  currentServers=list;
- if(selected&&!list.some(s=>s.id===selected)){selected=null;$('logs').textContent='Select a server to inspect its output.';$('logtitle').textContent='Console output';}
+ if(selected&&!list.some(s=>s.id===selected)){selected=null;$('logs').textContent='Выберите сервер для просмотра журнала.';$('logtitle').textContent='Журнал сервера';}
  if(managed&&!list.some(s=>s.id===managed)){managed=null;if($('manager').open)$('manager').close();}
  const snapshot=JSON.stringify(list);
  if(snapshot===serverSnapshot)return;
@@ -145,24 +153,24 @@ function renderServers(list){
  for(const s of list){
   const row=el('div',undefined,'server');
   const title=el('div');title.append(el('strong',s.name),el('small',s.directory));
-  if(s.port)title.append(el('small','Port '+s.port));
+  if(s.port)title.append(el('small','Порт '+s.port));
   if(s.last_exit)title.append(el('small',s.last_exit,'last-exit'));
-  if(s.pid)title.append(el('small','PID '+s.pid+' · '+(s.supervision||'direct process')));
-  if(s.restart_attempt)title.append(el('small','Retry '+s.restart_attempt+' / '+s.restart_limit));
-  const game=el('small',s.game+(s.version?' / '+s.version:''),'game');
-  const status=el('span',s.stop_overdue?'Stop overdue':s.stopping?'Stopping…':s.restarting?'Restart queued':s.backup_busy?'Storage job':s.running?'● Running':'○ Stopped','badge'+(s.running?' live':''));
+  if(s.pid)title.append(el('small','PID '+s.pid+' · '+(s.supervision||'основной процесс')));
+  if(s.restart_attempt)title.append(el('small','Попытка '+s.restart_attempt+' / '+s.restart_limit));
+  const game=el('small',nameOf(gameNames,s.game)+(s.version?' / '+s.version:''),'game');
+  const status=el('span',s.stop_overdue?'Остановка затянулась':s.stopping?'Остановка…':s.restarting?'Ожидает перезапуска':s.backup_busy?'Операция с файлами':s.running?'● Работает':'○ Остановлен','badge'+(s.running?' live':''));
   const actions=el('div',undefined,'actions');
-  if(!s.running&&!s.restarting&&!s.backup_busy)actions.append(action('Start',async()=>{await api('servers/'+s.id+'/start','POST');await refresh();}));
-  if(s.restarting)actions.append(action('Cancel retry',async()=>{await api('servers/'+s.id+'/stop','POST');await refresh();}));
+  if(!s.running&&!s.restarting&&!s.backup_busy)actions.append(action('Запустить',async()=>{await api('servers/'+s.id+'/start','POST');await refresh();}));
+  if(s.restarting)actions.append(action('Отменить перезапуск',async()=>{await api('servers/'+s.id+'/stop','POST');await refresh();}));
   if(s.running){
-   if(s.game!=='custom'&&!s.stopping)actions.append(action('Stop',async()=>{await api('servers/'+s.id+'/stop','POST');await refresh();}));
-   actions.append(action('Force stop',async()=>{if(confirm('Force stop may lose game data. Continue?')){await api('servers/'+s.id+'/force-stop','POST');await refresh();}}));
+   if(s.game!=='custom'&&!s.stopping)actions.append(action('Остановить',async()=>{await api('servers/'+s.id+'/stop','POST');await refresh();}));
+   actions.append(action('Завершить принудительно',async()=>{if(confirm('Принудительное завершение может привести к потере игровых данных. Продолжить?')){await api('servers/'+s.id+'/force-stop','POST');await refresh();}}));
   }
-  actions.append(action('Manage',async()=>openManager(s)));
-  actions.append(action('View logs',async()=>{selected=s.id;$('logarchive').value='0';$('logtitle').textContent=s.name+' / console';await refreshLogs();$('console-panel').scrollIntoView({block:'nearest'});}));
+  actions.append(action('Управление',async()=>openManager(s)));
+  actions.append(action('Журнал',async()=>{selected=s.id;$('logarchive').value='0';$('logtitle').textContent=s.name+' / журнал';await refreshLogs();$('console-panel').scrollIntoView({block:'nearest'});}));
   row.append(title,game,status,actions);$('servers').append(row);
  }
- if(!list.length)$('servers').append(el('div','No servers yet. Install a game or register an existing server.','empty'));
+ if(!list.length)$('servers').append(el('div','Серверов пока нет. Установите игру или добавьте существующий сервер.','empty'));
 }
 function renderJobs(jobs){
  const active=jobs.some(j=>j.state==='running'||j.state==='cancelling');
@@ -174,17 +182,17 @@ function renderJobs(jobs){
  $('jobs').replaceChildren();
  for(const j of jobs){
   const card=el('div',undefined,'job');
-  const head=el('div',undefined,'job-head');head.append(el('strong',j.name+' / '+j.game),el('span',j.state,'badge'));
-  if(j.state==='running')head.append(action('Cancel',async()=>{await api('install/'+j.id+'/cancel','POST');await refresh();}));
+  const head=el('div',undefined,'job-head');head.append(el('strong',j.name+' / '+nameOf(gameNames,j.game)),el('span',nameOf(stateNames,j.state),'badge'));
+  if(j.state==='running')head.append(action('Отменить',async()=>{await api('install/'+j.id+'/cancel','POST');await refresh();}));
   card.append(head,el('p',j.stage),el('p',j.directory));
   if(j.state==='running'||j.state==='cancelling'){
-   const progress=el('progress');progress.setAttribute('aria-label','Installation progress');
-   if(j.total>0){progress.max=j.total;progress.value=j.bytes;card.append(progress,el('p',(j.bytes/1048576).toFixed(1)+' / '+(j.total/1048576).toFixed(1)+' MiB'));}
+   const progress=el('progress');progress.setAttribute('aria-label','Ход установки');
+   if(j.total>0){progress.max=j.total;progress.value=j.bytes;card.append(progress,el('p',mib(j.bytes)+' / '+mib(j.total)+' МиБ'));}
    else card.append(progress);
   }
   if(j.error)card.append(el('p',j.error));
-  if(j.state==='failed'||j.state==='cancelled')card.append(el('p','Files may remain in the installation folder. Fix the reported error and start a new installation.'));
-  if(j.log){const det=el('details');det.dataset.job=j.id;det.open=opened.has(j.id);det.append(el('summary','SteamCMD output'),el('pre',j.log));card.append(det);}
+  if(j.state==='failed'||j.state==='cancelled')card.append(el('p','В папке установки могли остаться файлы. Устраните указанную ошибку и запустите новую установку.'));
+  if(j.log){const det=el('details');det.dataset.job=j.id;det.open=opened.has(j.id);det.append(el('summary','Вывод SteamCMD'),el('pre',j.log));card.append(det);}
   $('jobs').append(card);
  }
 }
@@ -193,10 +201,10 @@ async function refresh(){
  refreshing=true;
  try{
   const [servers,jobs]=await Promise.all([api('servers'),api('install')]);
-  $('connection').textContent='Connected';renderServers(servers);renderJobs(jobs);
+  $('connection').textContent='Подключено';renderServers(servers);renderJobs(jobs);
   if(selected)await refreshLogs();
   if(managed)await refreshManager();
- }catch(error){$('connection').textContent='Unavailable';throw error;}
+ }catch(error){$('connection').textContent='Недоступно';throw error;}
  finally{refreshing=false;}
 }
 async function run(callback){try{await callback();$('error').textContent='';$('manager-error').textContent='';}catch(error){($(managed?'manager-error':'error')).textContent=error.message;}}
@@ -206,7 +214,7 @@ async function refreshLogs(){
  if(selected!==server||$('logarchive').value!==archive)return;
  const entries=[0,...(data.archives||[]).filter(n=>n!==0)];
  if(JSON.stringify([...$('logarchive').options].map(o=>Number(o.value)))!==JSON.stringify(entries)){
-  $('logarchive').replaceChildren(...entries.map(n=>new Option(n?'Previous '+n:'Current log',String(n))));
+  $('logarchive').replaceChildren(...entries.map(n=>new Option(n?'Предыдущий '+n:'Текущий журнал',String(n))));
   $('logarchive').value=entries.includes(Number(archive))?archive:'0';
   if($('logarchive').value!==archive){await refreshLogs();return;}
  }
@@ -232,27 +240,27 @@ async function refreshManager(){
  if(!s||!ident)return;
  $('edit-fields').disabled=busy(s);
  $('create-backup').disabled=busy(s);
- $('manage-state').textContent=busy(s)?'Stop the server and wait for storage jobs before changing settings.':'Stopped — launch settings and storage actions are available.';
+ $('manage-state').textContent=busy(s)?'Остановите сервер и дождитесь завершения операций с файлами перед изменением настроек.':'Сервер остановлен — доступны настройки запуска и операции с файлами.';
  const data=await api('servers/'+ident+'/backups');
  if(ident!==managed)return;
- $('backup-source').textContent='Saved backup source: '+data.source;
+ $('backup-source').textContent='Папка для резервного копирования: '+data.source;
  const shot=JSON.stringify([data,busy(s)]);
  if(shot===backupSnapshot)return;
  backupSnapshot=shot;
  $('backup-job').replaceChildren();$('backup-list').replaceChildren();
  if(data.job){
   const j=data.job,node=el('div',undefined,'backup-job');
-  node.append(el('b',j.kind+' / '+j.state),el('div',j.files+' entries · '+(j.bytes/1048576).toFixed(1)+' MiB processed'));
+  node.append(el('b',nameOf(kindNames,j.kind)+' / '+nameOf(stateNames,j.state)),el('div',j.files+' элемент(ов) · '+mib(j.bytes)+' МиБ обработано'));
   if(j.path)node.append(el('div',j.path));
   if(j.error)node.append(el('div',j.error));
   $('backup-job').append(node);
   if(j.state==='running'){$('create-backup').disabled=true;$('edit-fields').disabled=true;}
  }
- if(!data.backups.length)$('backup-list').append(el('p','No completed backups.','help'));
+ if(!data.backups.length)$('backup-list').append(el('p','Нет завершённых резервных копий.','help'));
  for(const b of data.backups){
   const line=el('div',undefined,'backup-item'),desc=el('div');
-  desc.append(el('strong',new Date(b.created).toLocaleString()+' · '+(b.size/1048576).toFixed(1)+' MiB'),el('small',b.path));
-  const button=action('Restore copy',async()=>{if(confirm('Extract this backup into a new directory? The original will not be changed.')){await api('servers/'+ident+'/restore','POST',{id:b.id});await refresh();}});
+  desc.append(el('strong',new Date(b.created).toLocaleString('ru-RU')+' · '+mib(b.size)+' МиБ'),el('small',b.path));
+  const button=action('Восстановить копию',async()=>{if(confirm('Распаковать архив в новую папку? Исходные файлы не изменятся.')){await api('servers/'+ident+'/restore','POST',{id:b.id});await refresh();}});
   button.disabled=busy(s)||(data.job&&data.job.state==='running');line.append(desc,button);$('backup-list').append(line);
  }
 }
@@ -263,29 +271,29 @@ $('edit-form').onsubmit=event=>{
  run(async()=>{await api('servers/'+ident,'PUT',data);$('manage-title').textContent=data.name;await refresh();});
 };
 $('delete-record').onclick=()=>run(async()=>{
- if(!confirm('Remove this registration? Game files, logs and backups will remain on disk.'))return;
+ if(!confirm('Удалить запись сервера? Игровые файлы, журналы и резервные копии останутся на диске.'))return;
  await api('servers/'+managed,'DELETE');managed=null;$('manager').close();await refresh();
 });
 $('create-backup').onclick=()=>run(async()=>{
- if(!confirm('Create an offline ZIP backup of the saved source directory?'))return;
+ if(!confirm('Создать ZIP-копию сохранённой папки остановленного сервера?'))return;
  await api('servers/'+managed+'/backups','POST');await refresh();
 });
 $('installgame').onchange=()=>{
  const mc=$('installgame').value==='minecraft';
  $('versionfield').hidden=!mc;$('memoryfield').hidden=!mc;
- $('toolcaption').textContent=mc?'Java executable (optional absolute path)':'SteamCMD executable (optional absolute path)';
- $('gamehelp').textContent=mc?'Downloads the selected vanilla release from Mojang. A matching Java installation is required.':'Uses SteamCMD anonymous login to install app 730. Windows can download SteamCMD when missing; Linux requires it installed. Allow ample disk space.';
+ $('toolcaption').textContent=mc?'Исполняемый файл Java (необязательный абсолютный путь)':'Исполняемый файл SteamCMD (необязательный абсолютный путь)';
+ $('gamehelp').textContent=mc?'Загружает выбранную ванильную версию с серверов Mojang. Требуется подходящая версия Java.':'Устанавливает приложение 730 через анонимный вход SteamCMD. В Windows SteamCMD можно скачать автоматически, в Linux его нужно установить заранее. Проверьте свободное место на диске.';
  $('installer').elements.port.value=mc?'25565':'27015';
  $('installer').elements.consent.checked=false;
  const consent=$('consenttext');consent.replaceChildren();
- const link=el('a',mc?'Minecraft EULA':'Steam Subscriber Agreement');link.href=mc?'https://www.minecraft.net/en-us/eula':'https://store.steampowered.com/subscriber_agreement/';link.target='_blank';link.rel='noopener noreferrer';
- consent.append('I accept the ',link);
- if(mc){const privacy=el('a','privacy terms');privacy.href='https://www.minecraft.net/en-us/privacy';privacy.target='_blank';privacy.rel='noopener noreferrer';consent.append(' and ',privacy);}
- consent.append(mc?' and authorize the server download.':' and authorize the SteamCMD and game downloads.');
+ const link=el('a',mc?'лицензионное соглашение Minecraft':'соглашение подписчика Steam');link.href=mc?'https://www.minecraft.net/en-us/eula':'https://store.steampowered.com/subscriber_agreement/';link.target='_blank';link.rel='noopener noreferrer';
+ consent.append('Я принимаю ',link);
+ if(mc){const privacy=el('a','условия конфиденциальности');privacy.href='https://www.minecraft.net/en-us/privacy';privacy.target='_blank';privacy.rel='noopener noreferrer';consent.append(' и ',privacy);}
+ consent.append(mc?' и разрешаю загрузку сервера.':' и разрешаю загрузку SteamCMD и игры.');
 };
 $('loadversions').onclick=()=>run(async()=>{
  $('loadversions').disabled=true;
- try{const result=await api('minecraft/versions');$('versions').replaceChildren(new Option('Latest stable ('+result.latest+')','latest'),...result.versions.map(v=>new Option(v,v)));}
+ try{const result=await api('minecraft/versions');$('versions').replaceChildren(new Option('Последняя стабильная ('+result.latest+')','latest'),...result.versions.map(v=>new Option(v,v)));}
  finally{$('loadversions').disabled=false;}
 });
 $('installer').onsubmit=event=>{

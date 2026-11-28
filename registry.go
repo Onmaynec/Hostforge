@@ -41,27 +41,27 @@ func validateRecord(s *Server, checkFiles bool) error {
 	*s = defaults(*s)
 	s.Name = strings.TrimSpace(s.Name)
 	if s.Name == "" || len(s.Name) > 128 || !filepath.IsAbs(s.Executable) || !filepath.IsAbs(s.Directory) || !filepath.IsAbs(s.BackupDirectory) || len(s.Args) > 128 || s.Port < 0 || s.Port > 65535 {
-		return errors.New("invalid name, path, arguments or port")
+		return errors.New("Недопустимое название, путь, аргументы или порт")
 	}
 	if s.Game != "minecraft" && s.Game != "cs2" && s.Game != "custom" {
-		return errors.New("unsupported game")
+		return errors.New("Неподдерживаемая игра")
 	}
 	if s.RestartPolicy != "never" && s.RestartPolicy != "on-failure" && s.RestartPolicy != "always" {
-		return errors.New("invalid restart policy")
+		return errors.New("Недопустимая политика перезапуска")
 	}
 	if s.RestartLimit < 1 || s.RestartLimit > 20 || s.RestartDelay < 1 || s.RestartDelay > 300 || s.StopTimeout < 5 || s.StopTimeout > 300 {
-		return errors.New("restart limit 1–20, delay 1–300s, stop timeout 5–300s required")
+		return errors.New("Лимит перезапусков: 1–20, задержка: 1–300 с, время ожидания остановки: 5–300 с")
 	}
 	if !checkFiles {
 		return nil
 	}
 	for _, dir := range []string{s.Directory, s.BackupDirectory} {
 		if st, err := os.Stat(dir); err != nil || !st.IsDir() {
-			return fmt.Errorf("directory does not exist: %s", dir)
+			return fmt.Errorf("Папка не существует: %s", dir)
 		}
 	}
 	if st, err := os.Stat(s.Executable); err != nil || !st.Mode().IsRegular() {
-		return errors.New("executable does not exist")
+		return errors.New("Исполняемый файл не существует")
 	}
 	return nil
 }
@@ -69,11 +69,11 @@ func validateRecord(s *Server, checkFiles bool) error {
 func decodeRecord(w http.ResponseWriter, r *http.Request, s *Server) error {
 	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 65536))
 	if err := d.Decode(s); err != nil {
-		return errors.New("invalid server record")
+		return errors.New("Некорректная запись сервера")
 	}
 	var extra any
 	if d.Decode(&extra) != io.EOF {
-		return errors.New("expected one JSON record")
+		return errors.New("Ожидается одна запись JSON")
 	}
 	return validateRecord(s, true)
 }
@@ -94,7 +94,7 @@ func (a *App) loadRegistry() error {
 		return err
 	}
 	if len(b) > maxRegistry {
-		return errors.New("registry exceeds 16 MiB")
+		return errors.New("Размер реестра превышает 16 МиБ")
 	}
 	var records []Server
 	if err := json.Unmarshal(b, &records); err != nil {
@@ -104,11 +104,11 @@ func (a *App) loadRegistry() error {
 	for i := range records {
 		s := &records[i]
 		if !validID(s.ID) || seen[s.ID] {
-			return errors.New("invalid or duplicate server ID")
+			return errors.New("Некорректный или повторяющийся идентификатор сервера")
 		}
 		seen[s.ID] = true
 		if err := validateRecord(s, false); err != nil {
-			return fmt.Errorf("server %s: %w", s.ID, err)
+			return fmt.Errorf("Сервер %s: %w", s.ID, err)
 		}
 	}
 	a.servers = records
@@ -161,19 +161,19 @@ func (a *App) registryAPI(w http.ResponseWriter, r *http.Request) {
 	case "POST":
 		var s Server
 		if err := decodeRecord(w, r, &s); err != nil {
-			http.Error(w, err.Error(), 400)
+			http.Error(w, "Ошибка: "+err.Error(), 400)
 			return
 		}
 		s.ID, s.Version = id(), ""
 		a.servers = append(a.servers, s)
 		if err := a.save(); err != nil {
 			a.servers = a.servers[:len(a.servers)-1]
-			http.Error(w, err.Error(), 500)
+			http.Error(w, "Ошибка: "+err.Error(), 500)
 			return
 		}
 		reply(w, s)
 	default:
-		http.Error(w, "Method not allowed", 405)
+		http.Error(w, "Метод запроса не поддерживается", 405)
 	}
 }
 
@@ -184,17 +184,17 @@ func (a *App) recordAPI(w http.ResponseWriter, r *http.Request, i int) {
 		return
 	}
 	if r.Method != "PUT" && r.Method != "DELETE" {
-		http.Error(w, "Method not allowed", 405)
+		http.Error(w, "Метод запроса не поддерживается", 405)
 		return
 	}
 	if a.busy(old) {
-		http.Error(w, "Stop the server and finish storage jobs first", 409)
+		http.Error(w, "Сначала остановите сервер и дождитесь завершения операций с файлами", 409)
 		return
 	}
 	if r.Method == "PUT" {
 		var s Server
 		if err := decodeRecord(w, r, &s); err != nil {
-			http.Error(w, err.Error(), 400)
+			http.Error(w, "Ошибка: "+err.Error(), 400)
 			return
 		}
 		s.ID, s.Version = old.ID, old.Version
@@ -204,7 +204,7 @@ func (a *App) recordAPI(w http.ResponseWriter, r *http.Request, i int) {
 		a.servers[i] = s
 		if err := a.save(); err != nil {
 			a.servers[i] = old
-			http.Error(w, err.Error(), 500)
+			http.Error(w, "Ошибка: "+err.Error(), 500)
 			return
 		}
 		reply(w, s)
@@ -216,7 +216,7 @@ func (a *App) recordAPI(w http.ResponseWriter, r *http.Request, i int) {
 	a.servers = next
 	if err := a.save(); err != nil {
 		a.servers = previous
-		http.Error(w, err.Error(), 500)
+		http.Error(w, "Ошибка: "+err.Error(), 500)
 		return
 	}
 	delete(a.lastExit, old.ID)

@@ -1,0 +1,99 @@
+name: Синхронизация материалов GitHub
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/localization.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: hostforge-localization
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: github.repository == 'Onmaynec/Hostforge'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Синхронизация описаний релизов с историей изменений
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          import subprocess
+          import tempfile
+          from pathlib import Path
+
+          repo = os.environ["GITHUB_REPOSITORY"]
+          log = Path("CHANGELOG.md").read_text(encoding="utf-8")
+          sections = {
+              "v" + m.group(1): m.group(2).strip()
+              for m in re.finditer(r"(?ms)^## \[([0-9.]+)\][^\n]*\n(.*?)(?=^## \[|\Z)", log)
+          }
+
+          def gh(*args):
+              return subprocess.check_output(["gh", *args, "--repo", repo], text=True)
+
+          releases = json.loads(gh("release", "list", "--limit", "100", "--json", "tagName"))
+          for release in releases:
+              tag = release["tagName"]
+              if tag not in sections:
+                  continue
+              old = json.loads(gh("release", "view", tag, "--json", "body"))["body"]
+              if old.strip() == sections[tag]:
+                  continue
+              with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8") as notes:
+                  notes.write(sections[tag] + "\n")
+                  notes.flush()
+                  gh("release", "edit", tag, "--notes-file", notes.name)
+              print("Обновлено описание:", tag)
+          PY
+      - name: Русские метки задач
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import subprocess
+
+          repo = os.environ["GITHUB_REPOSITORY"]
+          translations = [
+              ("bug", "ошибка", "Воспроизводимая проблема", "d73a4a"),
+              ("documentation", "документация", "Улучшение документации", "0075ca"),
+              ("duplicate", "дубликат", "Повтор существующей задачи", "cfd3d7"),
+              ("enhancement", "улучшение", "Новая функция или улучшение", "a2eeef"),
+              ("good first issue", "для новичков", "Подходит для первого вклада", "7057ff"),
+              ("help wanted", "нужна помощь", "Требуется помощь участников", "008672"),
+              ("invalid", "некорректно", "Задача оформлена некорректно", "e4e669"),
+              ("question", "вопрос", "Вопрос по проекту", "d876e3"),
+              ("wontfix", "не планируется", "Исправление не запланировано", "ffffff"),
+          ]
+
+          def gh(*args):
+              return subprocess.check_output(["gh", *args, "--repo", repo], text=True)
+
+          labels = {v["name"] for v in json.loads(gh("label", "list", "--limit", "100", "--json", "name"))}
+          for old, new, desc, color in translations:
+              if old in labels and new not in labels:
+                  gh("label", "edit", old, "--name", new, "--description", desc)
+                  labels.remove(old)
+                  labels.add(new)
+                  print("Переведена метка:", new)
+              elif new not in labels and old in ("bug", "enhancement"):
+                  gh("label", "create", new, "--description", desc, "--color", color)
+                  labels.add(new)
+                  print("Создана метка:", new)
+              elif old in labels and new in labels:
+                  print("Две метки с одинаковым смыслом оставлены без объединения:", old, new)
+          print("Метки репозитория:", ", ".join(sorted(labels)))
+          PY

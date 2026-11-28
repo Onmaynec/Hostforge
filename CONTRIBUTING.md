@@ -1,10 +1,10 @@
-# Contributing
+# Участие в разработке
 
-Thanks for your interest in Hostforge. Open a focused issue describing the problem or improvement before starting a major change.
+Перед крупными изменениями откройте задачу с конкретным описанием проблемы или предлагаемого улучшения.
 
-## Local checks
+## Локальные проверки
 
-Go 1.22 or newer is required.
+Требуется Go 1.22 или новее.
 
 ```sh
 go fmt ./...
@@ -13,8 +13,10 @@ go test ./...
 go build ./...
 ```
 
-Keep changes focused, include tests for behavior changes, and document operator-facing requirements. Do not commit local `data/`, credentials, game files, or binaries.
+Старайтесь ограничивать изменения одной задачей. Добавляйте тесты при изменении поведения и документируйте требования к пользователю. Не включайте в коммиты локальную папку `data/`, пароли, игровые файлы или исполняемые сборки.
 
-## Pull requests
+## Запросы на слияние
 
-Describe the problem, implementation and verification steps. Add screenshots for UI changes. Contributions are provided under the MIT license.
+Опишите проблему, решение и способы проверки. Для изменений интерфейса приложите скриншоты. Обсуждения, пользовательские тексты и документация ведутся на русском языке. Технические идентификаторы и имена полей API сохраняются на английском для совместимости.
+
+Вклад предоставляется на условиях лицензии MIT.

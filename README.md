@@ -1,51 +1,56 @@
 # Hostforge
 
-**A local-first workspace for dedicated game servers.**
+**Локальная панель управления выделенными игровыми серверами.**
 
-Install Minecraft Java or Counter-Strike 2, register existing servers, start, stop and supervise processes, inspect logs, and make offline backups from a browser. Hostforge is a single Go executable with a static dashboard; it does not need Docker, a database, or a hosted account.
+Устанавливайте Minecraft Java и Counter-Strike 2, добавляйте существующие серверы, управляйте их запуском и остановкой, просматривайте журналы и создавайте резервные копии прямо в браузере. Hostforge состоит из одного исполняемого файла на Go и веб-интерфейса. Docker, отдельная база данных и облачный аккаунт не нужны.
 
-## Quick start
+## Быстрый запуск
 
-Download the Windows x64 package from [Releases](https://github.com/Onmaynec/Hostforge/releases), extract all files together and run `START_WINDOWS.bat`. Open <http://127.0.0.1:8788>.
+1. Скачайте архив Windows x64 из раздела [«Релизы»](https://github.com/Onmaynec/Hostforge/releases).
+2. Распакуйте все файлы в одну папку.
+3. Запустите `START_WINDOWS.bat`.
+4. Откройте <http://127.0.0.1:8788>.
 
-Build from source with Go 1.22 or later (CI uses Go 1.25):
+Для сборки из исходников нужен Go 1.22 или новее (в CI используется Go 1.25):
 
 ```sh
 go test ./...
 go run .
 ```
 
-Run from the project root. Runtime settings, installations and server logs live in `data/`. Back up that directory before upgrading. Keep it in place when replacing the executable and web files.
+Запускайте программу из корня проекта. Настройки, установленные серверы и журналы хранятся в `data/`. Перед обновлением сделайте копию этой папки и сохраните её при замене исполняемого файла и веб-интерфейса.
 
-## Install a server
+## Установка сервера
 
-| Game | Installer | Requirements |
+| Игра | Способ установки | Требования |
 | --- | --- | --- |
-| Minecraft Java | Official vanilla release catalog and verified server JAR | Matching Java runtime; network access |
-| Counter-Strike 2 | SteamCMD app 730, anonymous login | Windows or Linux, SteamCMD and game prerequisites; substantial disk space |
-| Custom | Register an existing executable | The application must already be installed |
+| Minecraft Java | Официальный каталог ванильных версий, проверка серверного JAR | Подходящая версия Java, доступ в интернет |
+| Counter-Strike 2 | SteamCMD, приложение 730, анонимный вход | Windows или Linux, SteamCMD и необходимые компоненты игры; свободное место на диске |
+| Свой сервер | Добавление существующего исполняемого файла | Программа уже установлена |
 
 ### Minecraft Java
 
-1. Enter a name, select a release (or latest stable), set memory and port.
-2. Install the Java major version required by that Minecraft release. Hostforge finds Java on PATH, or accepts an absolute executable path.
-3. Read the [Minecraft EULA](https://www.minecraft.net/en-us/eula) and privacy terms and explicitly accept them in the panel.
-4. Select **Install server**. Hostforge downloads the vanilla JAR, validates size and SHA-1 from Mojang metadata, creates a dedicated directory and registers the server after verification. It writes `eula=true` only after consent.
-5. Select **Start** when the installer reports completion. Generated settings use the selected server port.
+1. Укажите название, выберите версию (или последнюю стабильную), объём памяти и порт.
+2. Установите Java нужной основной версии. Hostforge находит её в PATH или принимает абсолютный путь к исполняемому файлу.
+3. Прочитайте [лицензионное соглашение Minecraft (EULA)](https://www.minecraft.net/en-us/eula) и условия конфиденциальности. Подтвердите согласие в панели.
+4. Нажмите **Установить сервер**. Hostforge загрузит ванильный JAR, проверит размер и SHA-1 по данным Mojang, создаст отдельную папку и добавит сервер после завершения проверки. Запись `eula=true` создаётся только после явного согласия.
+5. Когда установка завершится, нажмите **Запустить**. В созданных настройках будет указан выбранный порт.
 
-### Counter-Strike 2 (experimental)
+### Counter-Strike 2 (экспериментальная поддержка)
 
-Install the game prerequisites for your OS. Hostforge detects SteamCMD on PATH or accepts an absolute executable path. On Windows it can download the SteamCMD bootstrap from Valve if missing; on Linux install SteamCMD first. Read and accept the Steam terms in the panel. Choose an unused port and start installation. SteamCMD reports progress and diagnostics in the installer output.
+Установите необходимые для игры компоненты вашей ОС. Hostforge ищет SteamCMD в PATH или принимает абсолютный путь к исполняемому файлу. На Windows при отсутствии SteamCMD он может скачать его загрузчик с серверов Valve; на Linux SteamCMD нужно установить заранее.
 
-The initial map is `de_dust2`. CS2 needs considerable disk space; check available storage before installing. SteamCMD validates the game files. The bootstrap is obtained over HTTPS from Valve; Hostforge does not have an independent pinned checksum for that archive.
+Прочитайте и примите условия Steam в панели, выберите свободный порт и запустите установку. Прогресс и диагностические сообщения SteamCMD отображаются в окне установки.
 
-Installation jobs are cancellable and retained in the dashboard until Hostforge exits (up to 30 jobs per session). Failed or cancelled installations may leave partial files in their displayed directories; after ensuring SteamCMD has exited, review or remove those files manually. Retrying creates a new folder instead of overwriting existing data.
+Начальная карта — `de_dust2`. CS2 требует значительного объёма свободного места, проверьте его до установки. SteamCMD проверяет игровые файлы. Загрузчик скачивается по HTTPS с серверов Valve, однако отдельная закреплённая контрольная сумма этого архива в Hostforge отсутствует.
 
-## Register an existing server
+Установку можно отменить. История заданий сохраняется до закрытия Hostforge (до 30 заданий за сеанс). После ошибки или отмены в указанной папке могут остаться неполные файлы. Убедитесь, что SteamCMD завершился, прежде чем проверять или удалять их вручную. Повторная установка создаёт новую папку и не перезаписывает существующие данные.
 
-Provide a display name, game type, **absolute executable path**, **absolute working directory**, and arguments (one per line, without shell quoting). Set a port to enable a bind check; this does not alter your existing game's configuration. Leave the port empty to skip the check.
+## Добавление существующего сервера
 
-For an existing Minecraft server, point to Java and supply arguments such as:
+Укажите название, тип игры, **абсолютный путь к исполняемому файлу**, **абсолютный путь к рабочей папке** и аргументы запуска — по одному на строку, без кавычек командной оболочки. Порт используется для предварительной проверки доступности, но не меняет игровые настройки. Оставьте поле пустым, чтобы пропустить эту проверку.
+
+Для существующего сервера Minecraft выберите Java и задайте, например, такие аргументы:
 
 ```text
 -Xmx2G
@@ -54,42 +59,55 @@ server.jar
 nogui
 ```
 
-## Operation
+## Управление сервером
 
-- **Start:** checks the configured port and launches the process. Overlapping registered working directories cannot run concurrently.
-- **Stop:** sends `stop` to Minecraft or `quit` to CS2 via stdin. A configurable stop deadline changes the displayed state to **Stop overdue** but never automatically kills the game.
-- **Force stop:** terminates the tracked process group on Linux/macOS or Windows Job Object when available. Unsaved state may be lost. Windows shows a warning and uses direct-process termination if job attachment fails; very early child processes may escape attachment.
-- **View logs:** select the current log or one of three previous segments. Each is limited to 4 MiB, with the last 64 KiB shown in the panel. A larger legacy log is trimmed to its most recent 4 MiB on the next launch.
-- **Manage:** edit launch settings, choose a backup source and configure restart policy while stopped. Removing a registration leaves game directories, logs and archives untouched.
+- **Запустить** — проверяет заданный порт и запускает процесс. Серверы с пересекающимися рабочими папками нельзя запускать одновременно.
+- **Остановить** — отправляет через stdin команду `stop` для Minecraft или `quit` для CS2. При превышении заданного времени появляется предупреждение **Остановка затянулась**. Принудительное завершение автоматически не выполняется.
+- **Завершить принудительно** — завершает отслеживаемую группу процессов в Linux/macOS или объект заданий Windows (Job Object), когда он доступен. Несохранённые данные могут быть потеряны. При невозможности привязки к Job Object панель предупреждает об этом и завершает только основной процесс; дочерние процессы, созданные до привязки, могут остаться запущенными.
+- **Журнал** — текущий журнал и три предыдущих сегмента. Каждый ограничен 4 МиБ; в панели видны последние 64 КиБ выбранного сегмента. Старый журнал большего размера при следующем запуске обрезается до последних 4 МиБ.
+- **Управление** — редактирование параметров запуска, выбор папки для резервного копирования и настройка перезапуска остановленного сервера. Удаление записи оставляет игровые файлы, журналы и архивы на диске.
 
-### Restart policy
+### Автоматический перезапуск
 
-The default is **Never**, preserving v0.2.0 behavior. Choose **On failure** for nonzero exits or **Always** for any unrequested exit. Configure 1–20 retries (default 3), a delay of 1–300 seconds (default 5), and a stop warning deadline of 5–300 seconds (default 30). The budget applies to an entire manually started session; starting explicitly resets it. Stop and Force stop cancel scheduled retries, and manually stopped processes are never automatically restarted.
+По умолчанию выбран режим **Никогда**, как в v0.2.0. Режим **При сбое** перезапускает сервер при ненулевом коде завершения, а **Всегда** — при любом завершении без запроса оператора.
 
-Press Ctrl+C once to initiate a manager shutdown: pending retries are cancelled, installers are asked to cancel, game-specific stop requests are sent, and Hostforge waits for running processes and backup jobs. Use the still-available dashboard to handle remaining custom or unresponsive processes. A second interrupt or closing the terminal can exit immediately. On Windows, closing an attached Job Object terminates its associated processes; stop servers in the dashboard before closing the manager. Linux/macOS process groups support explicit force-stop; descendants that outlive their leader or detach are not tracked. Hostforge does not reattach to processes after a restart or automatically launch previously running servers.
+Настраиваются:
+- 1–20 повторных попыток (по умолчанию 3);
+- задержка 1–300 секунд (по умолчанию 5);
+- время ожидания до предупреждения об остановке 5–300 секунд (по умолчанию 30).
 
-Port checks test IPv4 loopback and wildcard binds; they are best effort, not reservations or firewall configuration. IPv6 and game-specific secondary ports are not checked. The running state describes the process, not game readiness.
+Лимит попыток действует в течение всего сеанса, начатого вручную. Новый ручной запуск сбрасывает счётчик. Остановка или принудительное завершение отменяет запланированный перезапуск; серверы, остановленные оператором, автоматически не запускаются.
 
-### Offline backup and restore
+Однократное нажатие Ctrl+C инициирует завершение Hostforge: ожидающие перезапуски отменяются, установщикам отправляется запрос на отмену, поддерживаемым играм — команды остановки. Программа ждёт завершения процессов и заданий резервного копирования. Оставшиеся пользовательские процессы можно остановить через доступную панель. Второе нажатие Ctrl+C или закрытие терминала может немедленно завершить программу.
 
-1. Stop the server and open **Manage**.
-2. Confirm the saved backup source. For new guided CS2 installs this is the installed server directory; existing registrations default to their working directory, so review the path before backing up.
-3. Select **Create backup**. The ZIP is streamed to `data/backups/<server-id>/` and only listed once creation succeeds. Known file sizes are checked against available space, conservatively allowing for the uncompressed data and archive overhead.
-4. Pick **Restore copy** to extract a selected archive into a new directory under `data/restored/<server-id>/`. It does not modify the running configuration or original world. Inspect the restored directory and register or edit a server to use the copy.
+На Windows закрытие привязанного Job Object завершает связанные с ним процессы, поэтому до закрытия Hostforge остановите серверы в панели. В Linux/macOS принудительное завершение работает с группой процессов; отделившиеся дочерние процессы или процессы, пережившие родителя, не отслеживаются. Hostforge не подключается повторно к процессам после собственного перезапуска и не запускает автоматически ранее работающие серверы.
 
-Storage jobs are serialized. Overlapping active servers prevent backups and launches during backup are blocked. External writes are not controlled by Hostforge; stop external game processes and avoid modifying source files during backup. Symbolic links and special files are rejected, with limits of 128 GiB of input and 200,000 entries. Archives are not automatically deleted. Review free storage and keep a separate off-machine copy for important worlds. A manager crash may leave an incomplete `.part` archive or an incomplete restore directory; only completed ZIPs appear in the list.
+Проверка портов выполняется для локального и общего IPv4-адресов. Она не резервирует порт и не настраивает брандмауэр. IPv6 и дополнительные порты игр не проверяются. Статус «Работает» означает наличие процесса, а не готовность игрового сервера принимать игроков.
 
-## Limitations
+### Резервное копирование и восстановление
 
-Hostforge does not install game dependencies, configure networking, resume interrupted game downloads, reattach to orphaned processes, or guarantee full process-tree isolation on every platform. SteamCMD's final game size is not known in advance and must be checked manually. Full live game installations and multiplayer connectivity have not been validated in CI; mocked downloads, registry, archive and subprocess tests cover the core paths.
+1. Остановите сервер и откройте **Управление**.
+2. Проверьте сохранённую папку для копирования. Для новых установок CS2 это папка установленного сервера; для старых записей по умолчанию используется рабочая папка.
+3. Нажмите **Создать копию**. ZIP записывается в `data/backups/<server-id>/` и появляется в списке только после завершения. При наличии известного размера файлов проверяется свободное место с запасом для исходных данных и служебной информации архива.
+4. Нажмите **Восстановить копию**, чтобы распаковать архив в новую папку под `data/restored/<server-id>/`. Исходный мир и настройки сервера не меняются. Проверьте содержимое новой папки и добавьте или перенастройте сервер для её использования.
 
-## Security
+Задания выполняются последовательно. Пересекающиеся активные серверы блокируют создание копии, а во время резервного копирования запуск соответствующих серверов запрещён. Hostforge не контролирует запись внешними программами — остановите такие процессы и не меняйте копируемые файлы.
 
-This is a **trusted-local-machine-only** manager. Do not expose its HTTP port, reverse proxy it, run it as administrator/root, or select untrusted executables. Hosts and installed games may have their own security/networking requirements. Game binaries are downloaded separately and are not included in the Hostforge distribution.
+Символические ссылки и специальные файлы не поддерживаются. Лимиты — 128 ГиБ исходных данных и 200 000 элементов. Архивы автоматически не удаляются. Следите за свободным местом и храните отдельную копию важных миров на другом носителе. При аварийном завершении программы могут остаться файл `.part` или неполная папка восстановления; в списке отображаются только завершённые ZIP-архивы.
 
-See [SECURITY.md](SECURITY.md), [CONTRIBUTING.md](CONTRIBUTING.md) and [the roadmap](docs/ROADMAP.md).
+## Ограничения
 
-## Development
+Hostforge пока не устанавливает зависимости игр, не настраивает сеть, не продолжает прерванные загрузки, не подключается к ранее запущенным процессам и не гарантирует изоляцию всего дерева процессов на каждой платформе. Итоговый размер установки SteamCMD заранее неизвестен — проверяйте свободное место вручную.
+
+Автоматические тесты проверяют загрузки с имитацией ответа сети, реестр, архивы и тестовые дочерние процессы. Реальная установка игр и подключение игроков ещё не проверены в CI. Сообщения внешних программ (Java, SteamCMD, операционной системы) могут оставаться на исходном языке.
+
+## Безопасность
+
+Панель предназначена **только для доверенной локальной машины**. Не публикуйте HTTP-порт, не размещайте панель за обратным прокси, не запускайте её от имени администратора или root и не выбирайте недоверенные исполняемые файлы. У игровых серверов могут быть собственные требования к безопасности и сети. Их исполняемые файлы загружаются отдельно и не входят в дистрибутив Hostforge.
+
+См. [политику безопасности](SECURITY.md), [правила участия](CONTRIBUTING.md) и [дорожную карту](docs/ROADMAP.md).
+
+## Разработка
 
 ```sh
 go test ./...
@@ -97,8 +115,8 @@ go vet ./...
 go build ./...
 ```
 
-No external Go dependencies. CI runs checks on Windows, Linux and macOS.
+Внешних зависимостей Go нет. Автоматические проверки выполняются на Windows, Linux и macOS.
 
-## License
+## Лицензия
 
-[MIT](LICENSE).
+[MIT](LICENSE) — [русский перевод](LICENSE.ru.md).

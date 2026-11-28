@@ -145,18 +145,18 @@ func (a *App) backupAPI(w http.ResponseWriter, r *http.Request, s Server, action
 	if action == "backups" && r.Method == "GET" {
 		files, err := a.backupList(s)
 		if err != nil {
-			http.Error(w, err.Error(), 500)
+			http.Error(w, "Ошибка: "+err.Error(), 500)
 			return
 		}
 		reply(w, map[string]any{"backups":files, "job":a.backups[s.ID], "source":s.BackupDirectory})
 		return
 	}
 	if r.Method != "POST" {
-		http.Error(w, "Method not allowed", 405)
+		http.Error(w, "Метод запроса не поддерживается", 405)
 		return
 	}
 	if a.shuttingDown || a.busy(s) || a.storageConflict(s) {
-		http.Error(w, "Stop affected servers and finish active storage jobs first", 409)
+		http.Error(w, "Сначала остановите затронутые серверы и дождитесь завершения операций с файлами", 409)
 		return
 	}
 	source := s.BackupDirectory
@@ -165,12 +165,12 @@ func (a *App) backupAPI(w http.ResponseWriter, r *http.Request, s Server, action
 	if action == "restore" {
 		var req struct { ID string `json:"id"` }
 		if json.NewDecoder(http.MaxBytesReader(w,r.Body,4096)).Decode(&req) != nil || !validID(req.ID) {
-			http.Error(w, "Invalid backup ID", 400)
+			http.Error(w, "Неверный идентификатор резервной копии", 400)
 			return
 		}
 		source = filepath.Join(a.root, "backups", s.ID, req.ID+".zip")
 		if st, err := os.Lstat(source); err != nil || !st.Mode().IsRegular() {
-			http.Error(w, "Backup not found", 404)
+			http.Error(w, "Резервная копия не найдена", 404)
 			return
 		}
 		dest = filepath.Join(a.root, "restored", s.ID, id())
@@ -178,16 +178,16 @@ func (a *App) backupAPI(w http.ResponseWriter, r *http.Request, s Server, action
 	} else {
 		resolved, err := filepath.EvalSymlinks(source)
 		if err != nil {
-			http.Error(w, "Backup source does not exist", 400)
+			http.Error(w, "Папка для резервного копирования не существует", 400)
 			return
 		}
 		source = resolved
 		if st, err := os.Stat(source); err != nil || !st.IsDir() {
-			http.Error(w, "Backup source must be a directory", 400)
+			http.Error(w, "Источником резервной копии должна быть папка", 400)
 			return
 		}
 		if containsPath(source, filepath.Join(a.root,"backups")) || containsPath(source, filepath.Join(a.root,"restored")) {
-			http.Error(w, "Backup source contains Hostforge storage; choose a narrower directory", 400)
+			http.Error(w, "Папка для копирования содержит хранилище Hostforge; выберите более конкретную папку", 400)
 			return
 		}
 	}
@@ -215,7 +215,7 @@ func (a *App) runBackup(job *BackupJob, source, dest string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if err != nil {
-		job.State, job.Error = "failed", err.Error()
+		job.State, job.Error = "failed", "Ошибка операции с файлами: "+err.Error()
 	} else {
 		job.State = "complete"
 	}
@@ -229,12 +229,12 @@ func measureBackup(source string) (uint64,error) {
 		info,err := d.Info()
 		if err != nil { return err }
 		if !info.IsDir() && !info.Mode().IsRegular() {
-			return fmt.Errorf("unsupported file type: %s",path)
+			return fmt.Errorf("Неподдерживаемый тип файла: %s",path)
 		}
-		if count >= maxBackupEntries { return errors.New("backup entry limit exceeded") }
+		if count >= maxBackupEntries { return errors.New("Превышен лимит количества элементов резервной копии") }
 		count++
 		if info.Mode().IsRegular() {
-			if uint64(info.Size()) > uint64(maxBackupBytes)-size { return errors.New("backup size limit exceeded") }
+			if uint64(info.Size()) > uint64(maxBackupBytes)-size { return errors.New("Превышен лимит размера резервной копии") }
 			size += uint64(info.Size())
 		}
 		return nil
@@ -250,7 +250,7 @@ func createBackup(source, dest string, progress func(int64,int)) error {
 	if err != nil { return err }
 	dest = resolved
 	if containsPath(source,dest) {
-		return errors.New("backup destination is inside source")
+		return errors.New("Архив нельзя создавать внутри копируемой папки")
 	}
 	if err := os.MkdirAll(filepath.Dir(dest),0700); err != nil {
 		return err
@@ -279,14 +279,14 @@ func createBackup(source, dest string, progress func(int64,int)) error {
 			return err
 		}
 		if !info.IsDir() && !info.Mode().IsRegular() {
-			return fmt.Errorf("unsupported file type: %s", path)
+			return fmt.Errorf("Неподдерживаемый тип файла: %s", path)
 		}
 		if files >= maxBackupEntries || (!info.IsDir() && info.Size() > maxBackupBytes-bytes) {
-			return errors.New("backup size or entry limit exceeded")
+			return errors.New("Превышен лимит размера или количества элементов резервной копии")
 		}
 		rel, err := filepath.Rel(source,path)
 		if err != nil || !filepath.IsLocal(rel) {
-			return errors.New("invalid backup path")
+			return errors.New("Неверный путь в резервной копии")
 		}
 		h, err := zip.FileInfoHeader(info)
 		if err != nil {
@@ -313,7 +313,7 @@ func createBackup(source, dest string, progress func(int64,int)) error {
 				return err
 			}
 			if n != info.Size() {
-				return fmt.Errorf("file changed during backup: %s",path)
+				return fmt.Errorf("Файл изменился во время копирования: %s",path)
 			}
 			bytes += n
 		}
@@ -346,19 +346,19 @@ func restoreBackup(source, dest string, progress func(int64,int)) error {
 		return err
 	}
 	if len(z.File) > maxBackupEntries {
-		return errors.New("backup entry limit exceeded")
+		return errors.New("Превышен лимит количества элементов резервной копии")
 	}
 	var declared uint64
 	for _, entry := range z.File {
 		rel := strings.TrimSuffix(entry.Name,"/")
 		if rel == "" || strings.Contains(rel,"\\") || strings.Contains(rel,":") || !filepath.IsLocal(filepath.FromSlash(rel)) || filepath.ToSlash(filepath.Clean(filepath.FromSlash(rel))) != rel {
-			return errors.New("unsafe archive path")
+			return errors.New("Небезопасный путь в архиве")
 		}
 		if !entry.Mode().IsRegular() && !entry.Mode().IsDir() {
-			return errors.New("unsupported archive file type")
+			return errors.New("Неподдерживаемый тип файла в архиве")
 		}
 		if entry.UncompressedSize64 > uint64(maxBackupBytes)-declared {
-			return errors.New("backup size limit exceeded")
+			return errors.New("Превышен лимит размера резервной копии")
 		}
 		declared += entry.UncompressedSize64
 	}
@@ -401,7 +401,7 @@ func restoreBackup(source, dest string, progress func(int64,int)) error {
 				return closeErr
 			}
 			if uint64(n) != entry.UncompressedSize64 {
-				return errors.New("archive size mismatch")
+				return errors.New("Размер содержимого архива не совпадает с заявленным")
 			}
 			bytes += n
 		}

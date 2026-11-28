@@ -39,7 +39,7 @@ func trimLog(path string, limit int64) error {
 		return err
 	}
 	if !st.Mode().IsRegular() {
-		return errors.New("log is not a regular file")
+		return errors.New("Журнал не является обычным файлом")
 	}
 	if st.Size() <= limit {
 		return nil
@@ -70,7 +70,7 @@ func trimLog(path string, limit int64) error {
 
 func openRotatingLog(path string, limit int64, history int) (*rotatingLog, error) {
 	if limit < 1 || history < 1 {
-		return nil, errors.New("invalid log rotation limits")
+		return nil, errors.New("Недопустимые лимиты ротации журналов")
 	}
 	for i := 0; i <= history; i++ {
 		if err := trimLog(archivePath(path, i), limit); err != nil {
@@ -168,7 +168,7 @@ func readLog(path string, archive int) (string, []int, error) {
 	}
 	target := archivePath(path, archive)
 	if st,err := os.Lstat(target); err == nil && !st.Mode().IsRegular() {
-		return "",nil,errors.New("invalid log file")
+		return "",nil,errors.New("Некорректный файл журнала")
 	}
 	f, err := os.Open(target)
 	if os.IsNotExist(err) {
@@ -180,7 +180,7 @@ func readLog(path string, archive int) (string, []int, error) {
 	defer f.Close()
 	st, err := f.Stat()
 	if err != nil || !st.Mode().IsRegular() {
-		return "", nil, errors.New("invalid log file")
+		return "", nil, errors.New("Некорректный файл журнала")
 	}
 	if st.Size() > 65536 {
 		if _, err := f.Seek(-65536, io.SeekEnd); err != nil {
@@ -196,7 +196,7 @@ func (a *App) logAPI(w http.ResponseWriter, r *http.Request, s Server) {
 	if value := r.URL.Query().Get("archive"); value != "" {
 		n, err := strconv.Atoi(value)
 		if err != nil || n < 0 || n > logHistory {
-			http.Error(w, "invalid log archive", 400)
+			http.Error(w, "Неверный номер архива журнала", 400)
 			return
 		}
 		index = n
@@ -207,7 +207,7 @@ func (a *App) logAPI(w http.ResponseWriter, r *http.Request, s Server) {
 	}
 	log, archives, err := readLog(filepath.Join(a.root, s.ID+".log"), index)
 	if err != nil {
-		http.Error(w, fmt.Sprint(err), 500)
+		http.Error(w, "Ошибка журнала: "+fmt.Sprint(err), 500)
 		return
 	}
 	reply(w, map[string]any{"log":log, "archives":archives, "archive":index})

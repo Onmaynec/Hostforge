@@ -38,7 +38,7 @@ func (a *App) setExit(serverID, message string) {
 
 func (a *App) startServer(s Server, attempt int) error {
 	if a.shuttingDown || a.busy(s) || a.launchConflict(s) {
-		return errors.New("server is already running or busy")
+		return errors.New("Сервер уже запущен или занят другой операцией")
 	}
 	if err := checkPort(s.Game, s.Port); err != nil {
 		return err
@@ -65,7 +65,7 @@ func (a *App) startServer(s Server, attempt int) error {
 	tree, warning := attachProcess(cmd)
 	rt := &Runtime{cmd: cmd, output: l, stdin: stdin, tree: tree, started: time.Now(), attempt: attempt, supervision: tree.label()}
 	if warning != nil {
-		rt.supervision = "direct process only: " + warning.Error()
+		rt.supervision = "Только основной процесс: " + warning.Error()
 		fmt.Fprintf(l, "\n[hostforge] %s\n", rt.supervision)
 	}
 	if a.running == nil {
@@ -89,9 +89,9 @@ func (a *App) waitServer(s Server, rt *Runtime) {
 		return
 	}
 	delete(a.running, s.ID)
-	exit := "Exited normally"
+	exit := "Процесс завершился штатно"
 	if err != nil {
-		exit = err.Error()
+		exit = fmt.Sprintf("Процесс завершился с ошибкой: %v", err)
 	}
 	a.setExit(s.ID, exit)
 	s = defaults(s)
@@ -103,7 +103,7 @@ func (a *App) waitServer(s Server, rt *Runtime) {
 func (a *App) scheduleRestart(s Server, attempt int) {
 	s = defaults(s)
 	if attempt > s.RestartLimit {
-		a.setExit(s.ID, a.lastExit[s.ID]+"; restart limit reached")
+		a.setExit(s.ID, a.lastExit[s.ID]+"; достигнут лимит перезапусков")
 		return
 	}
 	if a.restarts == nil {
@@ -120,7 +120,7 @@ func (a *App) scheduleRestart(s Server, attempt int) {
 		}
 		delete(a.restarts, s.ID)
 		if err := a.startServer(s, attempt); err != nil {
-			a.setExit(s.ID, "Restart failed: "+err.Error())
+			a.setExit(s.ID, "Ошибка перезапуска: "+err.Error())
 			a.scheduleRestart(s, attempt+1)
 		}
 	})
@@ -129,7 +129,7 @@ func (a *App) scheduleRestart(s Server, attempt int) {
 func (a *App) processAPI(w http.ResponseWriter, s Server, action string) {
 	if action == "start" {
 		if err := a.startServer(s, 0); err != nil {
-			http.Error(w, err.Error(), 409)
+			http.Error(w, "Ошибка: "+err.Error(), 409)
 			return
 		}
 		reply(w, map[string]bool{"ok": true})
@@ -138,7 +138,7 @@ func (a *App) processAPI(w http.ResponseWriter, s Server, action string) {
 	if task := a.restarts[s.ID]; task != nil {
 		task.timer.Stop()
 		delete(a.restarts, s.ID)
-		a.setExit(s.ID, "Automatic restart cancelled")
+		a.setExit(s.ID, "Автоматический перезапуск отменён")
 		reply(w, map[string]bool{"ok": true})
 		return
 	}
@@ -146,7 +146,7 @@ func (a *App) processAPI(w http.ResponseWriter, s Server, action string) {
 		if action == "force-stop" {
 			rt.stopping = true
 			if err := rt.tree.kill(rt.cmd.Process); err != nil {
-				http.Error(w, err.Error(), 409)
+				http.Error(w, "Ошибка: "+err.Error(), 409)
 				return
 			}
 		} else if !rt.stopping {
@@ -158,11 +158,11 @@ func (a *App) processAPI(w http.ResponseWriter, s Server, action string) {
 				command = "quit"
 			}
 			if command == "" {
-				http.Error(w, "No graceful command for this game; use force stop", 400)
+				http.Error(w, "Для этой игры нет команды штатной остановки; используйте принудительное завершение", 400)
 				return
 			}
 			if _, err := io.WriteString(rt.stdin, command+"\n"); err != nil {
-				http.Error(w, err.Error(), 409)
+				http.Error(w, "Ошибка: "+err.Error(), 409)
 				return
 			}
 			rt.stopping = true
@@ -204,5 +204,5 @@ func (a *App) beginShutdown() {
 			}
 		}
 	}
-	log.Println("Shutdown requested. Waiting for processes and storage jobs. Use the dashboard to stop remaining processes; a second interrupt exits immediately.")
+	log.Println("Запрошено завершение Hostforge. Ожидаем процессы и операции с файлами. Оставшиеся процессы остановите в панели; повторное нажатие Ctrl+C немедленно завершит программу.")
 }

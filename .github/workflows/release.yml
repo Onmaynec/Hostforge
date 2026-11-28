@@ -1,4 +1,4 @@
-name: Release
+name: Публикация релиза
 
 on:
   push:
@@ -21,14 +21,14 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Read version
+      - name: Чтение версии
         id: version
         shell: pwsh
         run: |
           $version = (Get-Content VERSION -Raw).Trim()
-          if ($version -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+$') { throw "Invalid version: $version" }
+          if ($version -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+$') { throw "Недопустимая версия: $version" }
           "tag=$version" >> $env:GITHUB_OUTPUT
-      - name: Check existing release
+      - name: Проверка существующего релиза
         id: lookup
         env:
           GH_TOKEN: ${{ github.token }}
@@ -36,7 +36,7 @@ jobs:
         shell: pwsh
         run: |
           $json = gh release list --repo $env:GITHUB_REPOSITORY --limit 100 --json tagName
-          if ($LASTEXITCODE -ne 0) { throw "Cannot query releases" }
+          if ($LASTEXITCODE -ne 0) { throw "Не удалось получить список релизов" }
           $tags = $json | ConvertFrom-Json
           if ($tags.tagName -contains $env:RELEASE_TAG) {
             "exists=true" >> $env:GITHUB_OUTPUT
@@ -47,12 +47,12 @@ jobs:
         if: steps.lookup.outputs.exists == 'false'
         with:
           go-version: '1.25.x'
-      - name: Validate
+      - name: Проверка кода
         if: steps.lookup.outputs.exists == 'false'
         run: |
           go test ./...
           go vet ./...
-      - name: Build distribution
+      - name: Сборка дистрибутива
         if: steps.lookup.outputs.exists == 'false'
         shell: pwsh
         env:
@@ -61,7 +61,8 @@ jobs:
           New-Item -ItemType Directory -Force -Path dist/hostforge | Out-Null
           go build -trimpath -ldflags="-s -w" -o dist/hostforge/hostforge.exe .
           Copy-Item -Recurse web dist/hostforge/web
-          Copy-Item START_WINDOWS.bat,README.md,LICENSE,SECURITY.md,VERSION,CHANGELOG.md dist/hostforge/
+          Copy-Item -Recurse docs dist/hostforge/docs
+          Copy-Item START_WINDOWS.bat,README.md,LICENSE,LICENSE.ru.md,SECURITY.md,CONTRIBUTING.md,VERSION,CHANGELOG.md dist/hostforge/
           $archive = "hostforge-$env:RELEASE_TAG-windows-x64.zip"
           Compress-Archive -Path dist/hostforge/* -DestinationPath "dist/$archive"
           $hash = (Get-FileHash "dist/$archive" -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -69,9 +70,9 @@ jobs:
           $number = [regex]::Escape($env:RELEASE_TAG.Substring(1))
           $log = Get-Content CHANGELOG.md -Raw
           $match = [regex]::Match($log, "(?ms)^## \[$number\][^\r\n]*\r?\n(.*?)(?=^## \[|\z)")
-          if (-not $match.Success) { throw "Release notes missing for $env:RELEASE_TAG" }
+          if (-not $match.Success) { throw "Нет описания версии $env:RELEASE_TAG" }
           $match.Groups[1].Value.Trim() | Set-Content -Encoding utf8 dist/release-notes.md
-      - name: Publish
+      - name: Публикация
         if: steps.lookup.outputs.exists == 'false'
         env:
           GH_TOKEN: ${{ github.token }}

@@ -158,7 +158,7 @@ func TestRestartLimit(t *testing.T) {
 		a.mu.Lock()
 		task,rt,exit := a.restarts[s.ID],a.running[s.ID],a.lastExit[s.ID]
 		if task!=nil && task.attempt==2 || rt!=nil && rt.attempt==2 { seen=true }
-		done := task==nil && rt==nil && strings.Contains(exit,"restart limit reached")
+		done := task==nil && rt==nil && strings.Contains(exit,"достигнут лимит перезапусков")
 		a.mu.Unlock()
 		if done {
 			if !seen { t.Fatal("second retry not seen") }
@@ -221,7 +221,7 @@ func TestForceStopsProcessTree(t *testing.T) {
 	if rt==nil { t.Fatal("parent exited before force stop") }
 	if w:=request(&a,"POST",path+"/force-stop","");w.Code!=200 { t.Fatal(w.Code,w.Body.String()) }
 	if !ready { t.Fatal("child did not start") }
-	if strings.HasPrefix(label,"direct process only") {
+	if strings.HasPrefix(label,"Только основной процесс") {
 		t.Skipf("tree attachment unavailable: %s",label)
 	}
 	time.Sleep(3500*time.Millisecond)

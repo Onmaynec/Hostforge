@@ -46,7 +46,7 @@ func prepareProcess(cmd *exec.Cmd) {}
 func attachProcess(cmd *exec.Cmd) (processTree, error) {
 	h, _, err := createJob.Call(0, 0)
 	if h == 0 {
-		return processTree{}, fmt.Errorf("create job: %w", err)
+		return processTree{}, fmt.Errorf("Не удалось создать Job Object: %w", err)
 	}
 	tree := processTree{handle: syscall.Handle(h)}
 	info := jobExtendedLimits{}
@@ -54,7 +54,7 @@ func attachProcess(cmd *exec.Cmd) (processTree, error) {
 	n, _, err := setJob.Call(h, 9, uintptr(unsafe.Pointer(&info)), unsafe.Sizeof(info))
 	if n == 0 {
 		tree.close()
-		return processTree{}, fmt.Errorf("configure job: %w", err)
+		return processTree{}, fmt.Errorf("Не удалось настроить Job Object: %w", err)
 	}
 	p, err := syscall.OpenProcess(0x0100|0x0001, false, uint32(cmd.Process.Pid))
 	if err != nil {
@@ -65,16 +65,16 @@ func attachProcess(cmd *exec.Cmd) (processTree, error) {
 	n, _, err = assignJob.Call(h, uintptr(p))
 	if n == 0 {
 		tree.close()
-		return processTree{}, fmt.Errorf("attach job: %w", err)
+		return processTree{}, fmt.Errorf("Не удалось привязать процесс к Job Object: %w", err)
 	}
 	return tree, nil
 }
 
 func (t processTree) label() string {
 	if t.handle == 0 {
-		return "direct process"
+		return "основной процесс"
 	}
-	return "Windows job"
+	return "Job Object Windows"
 }
 
 func (t processTree) kill(p *os.Process) error {
