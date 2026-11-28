@@ -25,6 +25,7 @@ type BackupJob struct {
 	Files int `json:"files"`
 	Error string `json:"error,omitempty"`
 	Source string `json:"-"`
+	Automatic bool `json:"automatic,omitempty"`
 }
 
 type BackupFile struct {
@@ -82,6 +83,11 @@ func overlap(a, b string) bool {
 
 func (a *App) storageConflict(s Server) bool {
 	s = defaults(s)
+	for _, job := range a.jobs {
+		if (job.State == "running" || job.State == "cancelling") && overlap(s.BackupDirectory, job.Directory) {
+			return true
+		}
+	}
 	for _, other := range a.servers {
 		if other.ID == s.ID {
 			continue
@@ -148,7 +154,7 @@ func (a *App) backupAPI(w http.ResponseWriter, r *http.Request, s Server, action
 			http.Error(w, "Ошибка: "+err.Error(), 500)
 			return
 		}
-		reply(w, map[string]any{"backups":files, "job":a.backups[s.ID], "source":s.BackupDirectory})
+		reply(w, map[string]any{"backups":files, "job":a.backups[s.ID], "source":s.BackupDirectory, "next_backup":nextBackup(s, files), "retry_at":retryAt(a.backupRetry[s.ID])})
 		return
 	}
 	if r.Method != "POST" {
@@ -159,45 +165,53 @@ func (a *App) backupAPI(w http.ResponseWriter, r *http.Request, s Server, action
 		http.Error(w, "Сначала остановите затронутые серверы и дождитесь завершения операций с файлами", 409)
 		return
 	}
-	source := s.BackupDirectory
-	dest := filepath.Join(a.root, "backups", s.ID, id()+".zip")
-	kind := "backup"
-	if action == "restore" {
-		var req struct { ID string `json:"id"` }
-		if json.NewDecoder(http.MaxBytesReader(w,r.Body,4096)).Decode(&req) != nil || !validID(req.ID) {
-			http.Error(w, "Неверный идентификатор резервной копии", 400)
-			return
-		}
-		source = filepath.Join(a.root, "backups", s.ID, req.ID+".zip")
-		if st, err := os.Lstat(source); err != nil || !st.Mode().IsRegular() {
-			http.Error(w, "Резервная копия не найдена", 404)
-			return
-		}
-		dest = filepath.Join(a.root, "restored", s.ID, id())
-		kind = "restore"
-	} else {
-		resolved, err := filepath.EvalSymlinks(source)
+	if action == "backups" {
+		j, err := a.startBackup(s, false)
 		if err != nil {
-			http.Error(w, "Папка для резервного копирования не существует", 400)
+			http.Error(w, "Ошибка: "+err.Error(), 400)
 			return
 		}
-		source = resolved
-		if st, err := os.Stat(source); err != nil || !st.IsDir() {
-			http.Error(w, "Источником резервной копии должна быть папка", 400)
-			return
-		}
-		if containsPath(source, filepath.Join(a.root,"backups")) || containsPath(source, filepath.Join(a.root,"restored")) {
-			http.Error(w, "Папка для копирования содержит хранилище Hostforge; выберите более конкретную папку", 400)
-			return
-		}
+		reply(w, j)
+		return
 	}
-	j := &BackupJob{State:"running", Kind:kind, Path:dest, Source:source}
+	var req struct { ID string `json:"id"` }
+	if json.NewDecoder(http.MaxBytesReader(w,r.Body,4096)).Decode(&req) != nil || !validID(req.ID) {
+		http.Error(w, "Неверный идентификатор резервной копии", 400)
+		return
+	}
+	source := filepath.Join(a.root, "backups", s.ID, req.ID+".zip")
+	if st, err := os.Lstat(source); err != nil || !st.Mode().IsRegular() {
+		http.Error(w, "Резервная копия не найдена", 404)
+		return
+	}
+	dest := filepath.Join(a.root, "restored", s.ID, id())
+	j := a.queueBackup(s, "restore", source, dest, false)
+	reply(w,j)
+}
+
+func (a *App) startBackup(s Server, automatic bool) (*BackupJob, error) {
+	source, err := filepath.EvalSymlinks(defaults(s).BackupDirectory)
+	if err != nil {
+		return nil, errors.New("Папка для резервного копирования не существует")
+	}
+	if st, err := os.Stat(source); err != nil || !st.IsDir() {
+		return nil, errors.New("Источником резервной копии должна быть папка")
+	}
+	if containsPath(source, filepath.Join(a.root,"backups")) || containsPath(source, filepath.Join(a.root,"restored")) {
+		return nil, errors.New("Папка для копирования содержит хранилище Hostforge; выберите более конкретную папку")
+	}
+	dest := filepath.Join(a.root, "backups", s.ID, id()+".zip")
+	return a.queueBackup(s, "backup", source, dest, automatic), nil
+}
+
+func (a *App) queueBackup(s Server, kind, source, dest string, automatic bool) *BackupJob {
+	j := &BackupJob{State:"running", Kind:kind, Path:dest, Source:source, Automatic:automatic}
 	if a.backups == nil {
 		a.backups = make(map[string]*BackupJob)
 	}
 	a.backups[s.ID] = j
 	go a.runBackup(j, source, dest)
-	reply(w,j)
+	return j
 }
 
 func (a *App) runBackup(job *BackupJob, source, dest string) {
@@ -218,6 +232,11 @@ func (a *App) runBackup(job *BackupJob, source, dest string) {
 		job.State, job.Error = "failed", "Ошибка операции с файлами: "+err.Error()
 	} else {
 		job.State = "complete"
+		if job.Kind == "backup" {
+			for ident, current := range a.backups {
+				if current == job { delete(a.backupRetry, ident) }
+			}
+		}
 	}
 }
 

@@ -33,6 +33,8 @@ type Server struct {
 	RestartDelay       int      `json:"restart_delay,omitempty"`
 	StopTimeout        int      `json:"stop_timeout,omitempty"`
 	BackupDirectory    string   `json:"backup_directory,omitempty"`
+	BackupInterval int `json:"backup_interval,omitempty"`
+	BackupScheduleFrom string `json:"backup_schedule_from,omitempty"`
 }
 
 type App struct {
@@ -45,6 +47,7 @@ type App struct {
 	lastExit map[string]string
 	restarts map[string]*RestartTask
 	backups  map[string]*BackupJob
+	backupRetry map[string]time.Time
 	shuttingDown bool
 }
 
@@ -107,6 +110,10 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) {
 		a.installAPI(w, r)
 		return
 	}
+	if strings.HasPrefix(r.URL.Path, "/api/servers/") && strings.HasSuffix(r.URL.Path, "/monitor") {
+		a.monitorAPI(w, r)
+		return
+	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 
@@ -143,6 +150,8 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			a.processAPI(w, s, parts[1])
+		case "config":
+			a.configAPI(w, r, s)
 		case "backups", "restore":
 			a.backupAPI(w, r, s, parts[1])
 		default:
@@ -223,6 +232,7 @@ func main() {
 		defer cancel()
 		server.Shutdown(ctx)
 	}()
+	go a.backupScheduler()
 	if err := server.Serve(l); err != nil && err != http.ErrServerClosed {
 		log.Fatalf("Ошибка Hostforge: %v", err)
 	}

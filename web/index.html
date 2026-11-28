@@ -42,11 +42,12 @@ small.note{color:#747474;font-size:11px}details[open] summary{margin-bottom:20px
 [hidden]{display:none!important}.wide{grid-column:1/-1}.help{font-size:12px;line-height:1.55;color:#9c9c9c;align-self:center}.consent{flex-direction:row;align-items:flex-start;line-height:1.6}.consent input{margin-top:4px;accent-color:#fff}.consent a{color:#ddd}.job{border-top:1px solid #292929;padding:16px 0 0;margin-top:18px}.job-head{display:flex;gap:10px;justify-content:space-between;align-items:center;flex-wrap:wrap}.job p{font-size:12px;color:#aaa;overflow-wrap:anywhere;margin:9px 0}.job progress{width:100%;height:8px;accent-color:#ddd;margin:10px 0}.job pre{min-height:0;max-height:180px}.job details{margin:9px 0}.job strong{font-size:13px}button:disabled{opacity:.5;cursor:not-allowed}.badge.live{border-color:#aaa;color:white}.server{grid-template-columns:minmax(110px,1fr) 115px 105px minmax(160px,auto)}.server .last-exit{font-size:10px;color:#aaa}.error{position:sticky;bottom:12px;background:#141414;padding:10px 12px;border-radius:6px}.error:empty{display:none}@media(max-width:900px){.server{grid-template-columns:1fr auto}} 
 .side-links{display:grid;margin:16px 4px;gap:8px}.side-links a{color:#a7a7a7;font-size:12px;padding:6px 10px;text-decoration:none;border-radius:6px}.side-links a:hover{background:#191919;color:#fff}.server .actions{justify-content:flex-end}.server .badge{white-space:nowrap;width:max-content}.server .last-exit{overflow-wrap:anywhere}.panel-head select{padding:7px 10px;font-size:11px}.dialog-head{display:flex;justify-content:space-between;align-items:center;gap:12px;padding-bottom:15px;border-bottom:1px solid #303030}.dialog-head h2{font-size:24px;margin-top:7px}.dialog-section{padding:20px 0;border-bottom:1px solid #303030}.dialog-section h3{font-size:14px;margin:0 0 14px}.dialog-section .panel-head h3{margin:0}dialog{background:#101010;border:1px solid #3a3a3a;color:#f3f3f3;padding:24px;width:min(740px,calc(100% - 24px));max-height:90vh;overflow:auto;border-radius:14px}dialog::backdrop{background:#000b;backdrop-filter:blur(3px)}#edit-form{display:block}fieldset{border:0;padding:0;margin:0;display:grid;grid-template-columns:1fr 1fr;gap:13px;min-width:0}fieldset:disabled{opacity:.65}.action-line{display:flex;gap:8px;flex-wrap:wrap}.backup-item{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 0;border-top:1px solid #2a2a2a}.backup-item strong,.backup-item small{display:block;overflow-wrap:anywhere}.backup-item small{font-size:11px;color:#a6a6a6;margin-top:5px}.backup-item>div{min-width:0}.backup-item strong{font-size:12px}.backup-job{padding:12px;border:1px solid #333;border-radius:8px;margin:10px 0;color:#bbb;font-size:12px;overflow-wrap:anywhere}.backup-job b{color:white;display:block;margin-bottom:6px}@media(max-width:900px){.side-links{display:none}.server .actions{justify-content:flex-start}}@media(max-width:530px){fieldset{grid-template-columns:1fr}dialog{padding:16px}.backup-item{align-items:flex-start;flex-direction:column}} 
 @media(min-width:901px){.server{grid-template-columns:minmax(100px,1fr) minmax(85px,.65fr) minmax(115px,auto) minmax(205px,1.5fr)}}.server .badge{white-space:normal;max-width:155px}.server strong,.server .game{overflow-wrap:anywhere}.actions button{white-space:normal}.panel-head{flex-wrap:wrap}.dialog-head h2{overflow-wrap:anywhere} 
+.workspace-nav{display:flex;flex-wrap:wrap;gap:8px;padding:12px 0;border-bottom:1px solid #303030}.workspace-nav a{color:#ddd;font-size:12px;text-decoration:none;border:1px solid #333;border-radius:6px;padding:8px 11px}.workspace-nav a:focus-visible{outline:2px solid white;outline-offset:3px}.workspace-nav a:hover{background:#222}.workspace-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.workspace-metrics .metric{padding:14px}.workspace-metrics .metric b{font-size:17px;overflow-wrap:anywhere;letter-spacing:0}.workspace-metrics .metric:last-child{display:block}.editor{display:grid;gap:12px}.editor textarea{min-height:230px;font:13px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace;white-space:pre;overflow:auto}.editor .help{margin:0;overflow-wrap:anywhere}.editor .consent{display:flex;gap:8px}.config-warning{font-size:12px;color:#ddd;line-height:1.6;margin:0;padding-left:18px}.workspace-nav a:focus-visible,button:focus-visible{outline:2px solid white;outline-offset:3px}dialog{scroll-behavior:smooth}.dialog-section{scroll-margin-top:10px}#backup-next{overflow-wrap:anywhere}.help{color:#a6a6a6}button[aria-disabled=true]{opacity:.5}
 </style>
 </head>
 <body>
 <div class="shell">
-<aside><div class="logo"><span>H</span>HOSTFORGE</div><div class="nav">Управление серверами</div><div class="side-links"><a href="#servers-panel">Серверы</a><a href="#install-panel">Установка</a><a href="#console-panel">Консоль</a></div><div class="foot">ЛОКАЛЬНЫЙ УЗЕЛ<br>127.0.0.1:8788<br>ВЕРСИЯ 0.3.1</div></aside>
+<aside><div class="logo"><span>H</span>HOSTFORGE</div><div class="nav">Управление серверами</div><div class="side-links"><a href="#servers-panel">Серверы</a><a href="#install-panel">Установка</a><a href="#console-panel">Консоль</a></div><div class="foot">ЛОКАЛЬНЫЙ УЗЕЛ<br>127.0.0.1:8788<br>ВЕРСИЯ 0.4.0</div></aside>
 <main>
 <div class="kicker">Инфраструктура / Обзор</div>
 <h1>Управление серверами</h1>
@@ -91,10 +92,20 @@ small.note{color:#747474;font-size:11px}details[open] summary{margin-bottom:20px
 <pre id="logs">Выберите сервер для просмотра журнала.</pre></section>
 <p id="error" class="error" role="alert"></p>
 </main></div>
-<dialog id="manager">
-<div class="dialog-head"><div><div class="kicker">Сервер / Управление</div><h2 id="manage-title">Настройки сервера</h2></div><button id="close-manager" type="button">Закрыть</button></div>
+<dialog id="manager" aria-labelledby="manage-title">
+<div class="dialog-head"><div><div class="kicker">Сервер / Рабочее пространство</div><h2 id="manage-title">Настройки сервера</h2></div><button id="close-manager" type="button">Закрыть</button></div>
 <p id="manage-state" class="help"></p>
-<div class="dialog-section">
+<nav class="workspace-nav" aria-label="Разделы рабочего пространства"><a href="#monitor-section">Мониторинг</a><a href="#settings-section">Запуск</a><a id="config-link" href="#config-section">Конфигурация</a><a href="#backup-section">Копии</a></nav>
+<section class="dialog-section" id="monitor-section">
+<div class="panel-head"><h3>Мониторинг</h3><span class="badge" id="monitor-time">Ожидание данных</span></div>
+<div class="workspace-metrics">
+<div class="metric"><small>Время работы</small><b id="monitor-uptime">—</b></div>
+<div class="metric"><small>Память основного процесса</small><b id="monitor-memory">—</b></div>
+<div class="metric"><small>Свободно на диске игры</small><b id="monitor-disk">—</b></div>
+<div class="metric"><small>Локальный TCP-порт</small><b id="monitor-port">—</b></div>
+</div><p class="help">Доступность TCP Minecraft не подтверждает, что игра готова принимать игроков. Для CS2 и пользовательских процессов проверка порта не выполняется.</p>
+</section>
+<div class="dialog-section" id="settings-section">
 <h3>Параметры запуска</h3>
 <form id="edit-form">
 <fieldset id="edit-fields">
@@ -109,14 +120,28 @@ small.note{color:#747474;font-size:11px}details[open] summary{margin-bottom:20px
 <label>Задержка перезапуска (секунды)<input name="restart_delay" type="number" min="1" max="300" required></label>
 <label>Время ожидания остановки (секунды)<input name="stop_timeout" type="number" min="5" max="300" required></label>
 <label class="wide">Папка для резервного копирования<input name="backup_directory" required></label>
+<label>Интервал копирования (часы)<input name="backup_interval" type="number" min="0" max="720" step="1" value="0" required></label>
+<div class="help">0 — отключено. Копирование по расписанию выполняется только при остановленном сервере.</div>
 <div class="wide action-line"><button type="submit" class="primary">Сохранить настройки</button><button type="button" id="delete-record">Удалить запись</button></div>
 </fieldset>
 </form>
 <p class="help">Проверка порта не меняет игровые настройки. Превышение времени остановки вызывает только предупреждение. Удаление записи сохраняет все файлы.</p>
 </div>
-<div class="dialog-section">
+<section class="dialog-section" id="config-section">
+<div class="panel-head"><h3>Игровая конфигурация</h3><button id="reload-config" type="button">Загрузить заново</button></div>
+<div class="editor">
+<p class="help" id="config-path"></p>
+<label>Содержимое файла (UTF-8)<textarea id="config-text" rows="12" spellcheck="false" autocapitalize="off" aria-describedby="config-status" disabled></textarea></label>
+<p id="config-status" class="help" role="status"></p>
+<ul id="config-warnings" class="config-warning" hidden></ul>
+<label class="consent"><input type="checkbox" id="config-confirm"> Сохранить даже при предупреждениях о параметрах Minecraft</label>
+<div class="action-line"><button class="primary" id="save-config" type="button" disabled>Сохранить конфигурацию</button></div>
+<p class="help">Перед редактированием важных настроек создайте резервную копию. Проверяются только некоторые простые параметры Minecraft; команды CS2 и полный синтаксис игры не проверяются.</p>
+</div>
+</section>
+<div class="dialog-section" id="backup-section">
 <div class="panel-head"><h3>Резервные копии остановленного сервера</h3><button class="primary" type="button" id="create-backup">Создать копию</button></div>
-<p class="help" id="backup-source"></p>
+<p class="help" id="backup-source"></p><p class="help" id="backup-next"></p>
 <p class="help">Сначала остановите сервер. ZIP-архивы могут занимать много места. Восстановление создаёт отдельную папку и не перезаписывает исходные файлы.</p>
 <div id="backup-job"></div><div id="backup-list"></div>
 </div>
@@ -125,6 +150,7 @@ small.note{color:#747474;font-size:11px}details[open] summary{margin-bottom:20px
 <script>
 const token='TOKEN_PLACEHOLDER';
 let selected=null,refreshing=false,serverSnapshot='',jobSnapshot='',managed=null,backupSnapshot='',currentServers=[];
+let configDoc=null,configBaseline='',configLoading=false,configSaving=false,managerEpoch=0;
 const $=id=>document.getElementById(id);
 const gameNames={minecraft:'Minecraft Java',cs2:'Counter-Strike 2',custom:'Пользовательский процесс'};
 const stateNames={running:'Выполняется',cancelling:'Отмена…',cancelled:'Отменено',failed:'Ошибка',complete:'Завершено'};
@@ -223,34 +249,104 @@ async function refreshLogs(){
 $('logarchive').onchange=()=>run(refreshLogs);
 function busy(s){return s.running||s.restarting||s.backup_busy;}
 async function openManager(s){
- managed=s.id;backupSnapshot='';
+ managed=s.id;backupSnapshot='';managerEpoch++;configDoc=null;configBaseline='';configLoading=false;configSaving=false;
  $('manage-title').textContent=s.name;
  $('manager-error').textContent='';
  $('backup-job').replaceChildren();$('backup-list').replaceChildren();
  const fields=$('edit-form').elements;
- for(const key of ['name','game','executable','directory','port','restart_policy','restart_limit','restart_delay','stop_timeout','backup_directory'])fields[key].value=s[key]??(key==='port'?0:'');
+ for(const key of ['name','game','executable','directory','port','restart_policy','restart_limit','restart_delay','stop_timeout','backup_directory','backup_interval'])fields[key].value=s[key]??(['port','backup_interval'].includes(key)?0:'');
  fields.args.value=(s.args||[]).join('\n');
+ $('config-section').hidden=s.game==='custom';
+ $('config-link').hidden=s.game==='custom';
+ $('config-text').value='';$('config-path').textContent='';$('config-status').textContent='';$('config-confirm').checked=false;
+ $('config-warnings').hidden=true;
+ for(const key of ['monitor-uptime','monitor-memory','monitor-disk','monitor-port'])$(key).textContent='—';
+ $('monitor-time').textContent='Ожидание данных';
+ updateConfigControls();
  $('manager').showModal();
- await refreshManager();
+ $('manager').scrollTop=0;
+ await Promise.all([refreshManager(),s.game==='custom'?Promise.resolve():loadConfig()]);
 }
-$('close-manager').onclick=()=>$('manager').close();
-$('manager').addEventListener('close',()=>{managed=null;backupSnapshot='';});
+function configDirty(){return configDoc!==null&&$('config-text').value!==configBaseline;}
+function allowClose(){return !configSaving&&(!configDirty()||confirm('Несохранённые изменения конфигурации будут потеряны. Закрыть окно?'));}
+$('close-manager').onclick=()=>{if(allowClose())$('manager').close();};
+$('manager').addEventListener('cancel',event=>{if(!allowClose())event.preventDefault();});
+$('manager').addEventListener('close',()=>{managed=null;backupSnapshot='';managerEpoch++;configDoc=null;});
+function updateConfigControls(){
+ const s=currentServers.find(x=>x.id===managed);
+ const editable=!!(configDoc&&configDoc.editable&&s&&!busy(s)&&!configLoading&&!configSaving);
+ $('config-text').disabled=!editable;
+ $('save-config').disabled=!editable||(!configDirty()&&configDoc?.exists);
+ $('reload-config').disabled=configLoading||configSaving;
+}
+function showConfig(d){
+ configDoc=d;$('config-text').value=d.content;configBaseline=$('config-text').value;
+ $('config-path').textContent=d.location||d.path;
+ $('config-status').textContent=d.editable?(d.exists?'Файл загружен.':'Файл ещё не создан. Сохраните текст, чтобы создать его.'):'Чтение без изменений. Остановите затронутые серверы, затем загрузите файл заново.';
+ $('config-confirm').checked=false;
+ $('config-warnings').replaceChildren(...d.warnings.map(w=>el('li',w)));
+ $('config-warnings').hidden=!d.warnings.length;
+}
+async function loadConfig(){
+ if(!managed||configLoading||configSaving)return;
+ if(configDirty()&&!confirm('Заменить несохранённые изменения содержимым с диска?'))return;
+ const ident=managed,epoch=managerEpoch;
+ configLoading=true;updateConfigControls();
+ try{
+  const d=await api('servers/'+ident+'/config');
+  if(epoch!==managerEpoch)return;
+  showConfig(d);
+ }catch(error){if(epoch===managerEpoch){$('config-status').textContent=error.message;}}
+ finally{if(epoch===managerEpoch){configLoading=false;updateConfigControls();}}
+}
+$('reload-config').onclick=()=>run(loadConfig);
+$('config-text').oninput=()=>{if(configDirty())$('config-status').textContent='Есть несохранённые изменения.';else $('config-status').textContent='Нет изменений.';updateConfigControls();};
+$('save-config').onclick=()=>run(async()=>{
+ if(!configDoc||configSaving||!managed)return;
+ const ident=managed,epoch=managerEpoch;
+ let content=$('config-text').value;
+ if(configDoc.content.includes('\r\n')&&!configDoc.content.replaceAll('\r\n','').includes('\n'))content=content.replaceAll('\n','\r\n');
+ configSaving=true;updateConfigControls();
+ try{
+  const d=await api('servers/'+ident+'/config','PUT',{content,revision:configDoc.revision,location:configDoc.location,confirm_warnings:$('config-confirm').checked});
+  if(epoch===managerEpoch){showConfig(d);$('config-status').textContent='Конфигурация сохранена.';}
+ }finally{if(epoch===managerEpoch){configSaving=false;updateConfigControls();}}
+});
+const gib=bytes=>(bytes/1073741824).toLocaleString('ru-RU',{maximumFractionDigits:1})+' ГиБ';
+function duration(seconds){
+ const h=Math.floor(seconds/3600),m=Math.floor(seconds%3600/60),s=seconds%60;
+ return (h?h+' ч ':'')+(m?m+' мин ':'')+s+' с';
+}
+async function refreshMonitor(ident,epoch){
+ try{
+  const m=await api('servers/'+ident+'/monitor');
+  if(epoch!==managerEpoch)return;
+  $('monitor-time').textContent='Обновлено '+new Date(m.sampled_at).toLocaleTimeString('ru-RU');
+  $('monitor-uptime').textContent=m.running?duration(m.uptime_seconds):'Остановлен';
+  $('monitor-memory').textContent=m.memory_bytes==null?'—':mib(m.memory_bytes)+' МиБ';
+  $('monitor-disk').textContent=m.disk_free_bytes==null?'—':gib(m.disk_free_bytes);
+  $('monitor-port').textContent=({reachable:'Отвечает',unreachable:'Не отвечает','not-checked':'Не проверяется'})[m.port_status]||'—';
+ }catch(error){if(epoch===managerEpoch){$('monitor-time').textContent='Нет данных';for(const key of ['monitor-uptime','monitor-memory','monitor-disk','monitor-port'])$(key).textContent='—';}}
+}
 async function refreshManager(){
- const ident=managed,s=currentServers.find(x=>x.id===ident);
+ const ident=managed,epoch=managerEpoch,s=currentServers.find(x=>x.id===ident);
  if(!s||!ident)return;
  $('edit-fields').disabled=busy(s);
  $('create-backup').disabled=busy(s);
  $('manage-state').textContent=busy(s)?'Остановите сервер и дождитесь завершения операций с файлами перед изменением настроек.':'Сервер остановлен — доступны настройки запуска и операции с файлами.';
- const data=await api('servers/'+ident+'/backups');
- if(ident!==managed)return;
+ updateConfigControls();
+ const [data]=await Promise.all([api('servers/'+ident+'/backups'),refreshMonitor(ident,epoch)]);
+ if(epoch!==managerEpoch)return;
  $('backup-source').textContent='Папка для резервного копирования: '+data.source;
+ const due=data.next_backup?new Date(data.next_backup):null;
+ $('backup-next').textContent=!due?'Расписание отключено.':(due<=new Date()?'Срок копирования наступил. Ожидается остановка серверов и завершение операций.':'Следующая копия: '+due.toLocaleString('ru-RU'))+(data.retry_at?' · повторная попытка после '+new Date(data.retry_at).toLocaleString('ru-RU'):'');
  const shot=JSON.stringify([data,busy(s)]);
  if(shot===backupSnapshot)return;
  backupSnapshot=shot;
  $('backup-job').replaceChildren();$('backup-list').replaceChildren();
  if(data.job){
   const j=data.job,node=el('div',undefined,'backup-job');
-  node.append(el('b',nameOf(kindNames,j.kind)+' / '+nameOf(stateNames,j.state)),el('div',j.files+' элемент(ов) · '+mib(j.bytes)+' МиБ обработано'));
+  node.append(el('b',nameOf(kindNames,j.kind)+' / '+nameOf(stateNames,j.state)+(j.automatic?' · по расписанию':'')),el('div',j.files+' элемент(ов) · '+mib(j.bytes)+' МиБ обработано'));
   if(j.path)node.append(el('div',j.path));
   if(j.error)node.append(el('div',j.error));
   $('backup-job').append(node);
@@ -265,12 +361,13 @@ async function refreshManager(){
  }
 }
 $('edit-form').onsubmit=event=>{
- event.preventDefault();const ident=managed,data=Object.fromEntries(new FormData(event.target));
+ event.preventDefault();if(configDirty()||configSaving||configLoading){$('manager-error').textContent='Сохраните или загрузите заново игровую конфигурацию перед изменением параметров запуска.';return;}const ident=managed,data=Object.fromEntries(new FormData(event.target));
  data.args=data.args.split(/\r?\n/).filter(Boolean);
- for(const k of ['port','restart_limit','restart_delay','stop_timeout'])data[k]=Number(data[k]);
- run(async()=>{await api('servers/'+ident,'PUT',data);$('manage-title').textContent=data.name;await refresh();});
+ for(const k of ['port','restart_limit','restart_delay','stop_timeout','backup_interval'])data[k]=Number(data[k]);
+ run(async()=>{const epoch=managerEpoch;await api('servers/'+ident,'PUT',data);if(epoch!==managerEpoch)return;$('manage-title').textContent=data.name;configDoc=null;configBaseline='';$('config-text').value='';$('config-section').hidden=data.game==='custom';$('config-link').hidden=data.game==='custom';updateConfigControls();await refresh();if(data.game!=='custom')await loadConfig();});
 };
 $('delete-record').onclick=()=>run(async()=>{
+ if(!allowClose())return;
  if(!confirm('Удалить запись сервера? Игровые файлы, журналы и резервные копии останутся на диске.'))return;
  await api('servers/'+managed,'DELETE');managed=null;$('manager').close();await refresh();
 });

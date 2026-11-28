@@ -52,6 +52,9 @@ func validateRecord(s *Server, checkFiles bool) error {
 	if s.RestartLimit < 1 || s.RestartLimit > 20 || s.RestartDelay < 1 || s.RestartDelay > 300 || s.StopTimeout < 5 || s.StopTimeout > 300 {
 		return errors.New("Лимит перезапусков: 1–20, задержка: 1–300 с, время ожидания остановки: 5–300 с")
 	}
+		if s.BackupInterval < 0 || s.BackupInterval > 720 {
+		return errors.New("Интервал копирования: 0–720 часов")
+	}
 	if !checkFiles {
 		return nil
 	}
@@ -165,6 +168,7 @@ func (a *App) registryAPI(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.ID, s.Version = id(), ""
+		setBackupSchedule(&s, Server{}, time.Now())
 		a.servers = append(a.servers, s)
 		if err := a.save(); err != nil {
 			a.servers = a.servers[:len(a.servers)-1]
@@ -198,6 +202,7 @@ func (a *App) recordAPI(w http.ResponseWriter, r *http.Request, i int) {
 			return
 		}
 		s.ID, s.Version = old.ID, old.Version
+		setBackupSchedule(&s, defaults(old), time.Now())
 		if s.Game != old.Game || s.Executable != old.Executable || s.Directory != old.Directory {
 			s.Version = ""
 		}
@@ -207,6 +212,7 @@ func (a *App) recordAPI(w http.ResponseWriter, r *http.Request, i int) {
 			http.Error(w, "Ошибка: "+err.Error(), 500)
 			return
 		}
+		if s.BackupScheduleFrom != old.BackupScheduleFrom { delete(a.backupRetry, s.ID) }
 		reply(w, s)
 		return
 	}
@@ -221,5 +227,6 @@ func (a *App) recordAPI(w http.ResponseWriter, r *http.Request, i int) {
 	}
 	delete(a.lastExit, old.ID)
 	delete(a.backups, old.ID)
+	delete(a.backupRetry, old.ID)
 	reply(w, map[string]bool{"ok": true})
 }
