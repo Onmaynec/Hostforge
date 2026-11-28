@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hostforge — Server workspace</title>
+<style>
+:root{color-scheme:dark;font-family:Inter,ui-sans-serif,system-ui,-apple-system,Segoe UI,sans-serif;background:#070707;color:#f3f3f3}
+*{box-sizing:border-box}body{margin:0}button,input,textarea,select{font:inherit}button{cursor:pointer}
+.shell{display:grid;grid-template-columns:230px 1fr;min-height:100vh}
+aside{border-right:1px solid #262626;padding:27px 18px;background:#090909}
+.logo{font-size:17px;font-weight:800;letter-spacing:.09em;margin:0 0 42px 10px}
+.logo span{background:#f5f5f5;color:#050505;border-radius:5px;padding:5px 7px;margin-right:8px}
+.nav{padding:12px;border:1px solid #313131;background:#1a1a1a;border-radius:9px;font-size:13px}
+.foot{margin-top:30px;font-size:12px;color:#797979;line-height:1.6;padding:10px}
+main{padding:45px min(5vw,70px);max-width:1400px;width:100%;margin:0 auto}
+.kicker{font-size:11px;color:#929292;letter-spacing:.13em;text-transform:uppercase}
+h1{font-size:35px;letter-spacing:-.045em;font-weight:650;margin:12px 0 8px}
+.sub{color:#858585;margin:0 0 32px;font-size:14px}
+.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.metric,.panel{border:1px solid #292929;background:#101010;border-radius:12px}
+.metric{padding:23px}.metric small{font-size:12px;color:#858585}.metric b{display:block;font-size:30px;letter-spacing:-.04em;margin-top:10px}
+.panel{margin-top:20px;padding:22px}.panel-head{display:flex;gap:12px;align-items:center;justify-content:space-between;margin-bottom:18px}
+h2{font-size:15px;letter-spacing:-.01em;margin:0}
+button{background:#181818;color:#f1f1f1;border:1px solid #383838;border-radius:7px;padding:9px 13px;font-size:12px}
+button:hover{background:#292929}button.primary{background:white;color:black;border-color:white;font-weight:600}button.primary:hover{background:#d6d6d6}
+button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid #e5e5e5;outline-offset:3px}
+.badge{font-size:11px;border:1px solid #363636;border-radius:20px;padding:5px 9px;color:#aaa}
+.badge.live{border-color:#34634d;color:#89d2a4}
+.server{display:grid;grid-template-columns:minmax(110px,1fr) 145px 110px auto;align-items:center;gap:15px;border-top:1px solid #252525;padding:16px 0}
+.server strong{font-size:13px;font-weight:600;display:block}.server small{font-size:11px;color:#828282;display:block;margin-top:5px;overflow-wrap:anywhere}
+.actions{display:flex;gap:7px;flex-wrap:wrap}.empty{color:#777;font-size:13px;padding:28px 0}
+form{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+label{display:flex;flex-direction:column;gap:7px;color:#a5a5a5;font-size:12px}
+label.wide{grid-column:1/-1}
+input,textarea,select{color:white;background:#090909;border:1px solid #373737;border-radius:7px;padding:11px;min-width:0}
+textarea{resize:vertical}pre{background:#080808;border:1px solid #262626;padding:18px;border-radius:8px;min-height:150px;max-height:380px;overflow:auto;font:12px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace;color:#b6b6b6;white-space:pre-wrap;overflow-wrap:anywhere}
+.error{color:#ff9e9e;min-height:20px;font-size:12px}
+small.note{color:#747474;font-size:11px}details[open] summary{margin-bottom:20px}summary{cursor:pointer;font-size:13px;font-weight:600}
+@media(max-width:900px){.shell{display:block}aside{border-right:0;border-bottom:1px solid #262626;padding:18px}.logo{margin:0}.nav,.foot{display:none}main{padding:30px 18px}.server{grid-template-columns:1fr auto;gap:10px}.server .game{display:none}.actions{grid-column:1/-1}.metrics{gap:8px}.metric{padding:13px}.metric b{font-size:23px}}
+@media(max-width:530px){form{grid-template-columns:1fr}.metrics{grid-template-columns:repeat(2,1fr)}.metrics .metric:last-child{display:none}h1{font-size:28px}}
+</style>
+</head>
+<body>
+<div class="shell">
+<aside><div class="logo"><span>H</span>HOSTFORGE</div><div class="nav">Server workspace</div><div class="foot">LOCAL NODE<br>127.0.0.1:8788<br>VERSION 0.1.0</div></aside>
+<main>
+<div class="kicker">Infrastructure / Overview</div>
+<h1>Server workspace</h1>
+<p class="sub">Local game server processes, all in one place.</p>
+<div class="metrics">
+<div class="metric"><small>Registered servers</small><b id="total">0</b></div>
+<div class="metric"><small>Running now</small><b id="running">0</b></div>
+<div class="metric"><small>Node status</small><b style="font-size:17px;padding-top:10px">Connected</b></div>
+</div>
+<section class="panel">
+<div class="panel-head"><h2>Servers</h2><button id="refresh">Refresh</button></div>
+<div id="servers" aria-live="polite"><div class="empty">Loading registered servers…</div></div>
+</section>
+<section class="panel">
+<details id="add"><summary>+ Register existing server</summary>
+<form id="form">
+<label>Name<input name="name" maxlength="128" placeholder="My Minecraft Server" required></label>
+<label>Game<select name="game"><option value="minecraft">Minecraft Java</option><option value="cs2">Counter-Strike 2</option><option value="custom">Custom process</option></select></label>
+<label class="wide">Executable (absolute path)<input name="executable" placeholder="C:\Program Files\Java\bin\java.exe" required></label>
+<label class="wide">Working directory (absolute path)<input name="directory" placeholder="C:\GameServers\minecraft" required></label>
+<label class="wide">Arguments (one per line)<textarea name="args" rows="4" placeholder="-Xmx2G&#10;-jar&#10;server.jar&#10;nogui"></textarea></label>
+<label class="wide"><span><button type="submit" class="primary">Register server</button></span><small class="note">The executable and directory must already exist. Hostforge does not install games in v0.1.0.</small></label>
+</form></details>
+</section>
+<section class="panel"><div class="panel-head"><h2 id="logtitle">Console output</h2><span class="badge">LAST 64 KiB</span></div>
+<pre id="logs">Select a server to inspect its output.</pre></section>
+<p id="error" class="error" role="alert"></p>
+</main></div>
+<script>
+const token='TOKEN_PLACEHOLDER';
+let selected=null,refreshing=false;
+const $=id=>document.getElementById(id);
+async function api(path,method='GET',body){
+const response=await fetch('/api/'+path,{method,headers:{'X-Hostforge-Token':token,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
+if(!response.ok)throw new Error(await response.text());
+return response.json();
+}
+async function refresh(){
+if(refreshing)return;
+refreshing=true;
+try{
+const list=await api('servers');
+$('total').textContent=list.length;
+$('running').textContent=list.filter(s=>s.running).length;
+$('servers').replaceChildren();
+for(const s of list){
+const row=document.createElement('div');row.className='server';
+const title=document.createElement('div');const name=document.createElement('strong');name.textContent=s.name;
+const path=document.createElement('small');path.textContent=s.executable;title.append(name,path);
+const game=document.createElement('small');game.textContent=s.game;game.className='game';
+const status=document.createElement('span');status.className='badge'+(s.running?' live':'');status.textContent=s.running?'● Running':'○ Stopped';
+const actions=document.createElement('div');actions.className='actions';
+for(const action of [s.running?'stop':'start','logs']){
+const button=document.createElement('button');button.textContent=action==='stop'?'Force stop':action==='start'?'Start':'View logs';
+button.addEventListener('click',()=>run(async()=>{
+if(action==='logs'){selected=s.id;$('logtitle').textContent=s.name+' / console';}
+else{if(action==='stop'&&!confirm('This force-stops the process and may lose game data. Continue?'))return;await api('servers/'+s.id+'/'+action,'POST');}
+await refresh();
+}));actions.append(button);
+}
+row.append(title,game,status,actions);$('servers').append(row);
+}
+if(!list.length){const empty=document.createElement('div');empty.className='empty';empty.textContent='No servers registered. Add your first server below.';$('servers').append(empty);}
+if(selected)$('logs').textContent=(await api('servers/'+selected+'/logs')).log;
+}finally{refreshing=false;}
+}
+async function run(callback){try{await callback();$('error').textContent='';}catch(error){$('error').textContent=error.message;}}
+$('form').addEventListener('submit',event=>{
+event.preventDefault();const data=Object.fromEntries(new FormData(event.target));
+data.args=data.args.split(/\r?\n/).filter(Boolean);
+run(async()=>{await api('servers','POST',data);event.target.reset();$('add').open=false;await refresh();});
+});
+$('refresh').addEventListener('click',()=>run(refresh));
+run(refresh);setInterval(()=>run(refresh),3000);
+</script>
+</body>
+</html>
