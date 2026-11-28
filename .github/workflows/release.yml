@@ -1,11 +1,18 @@
-name: Release v0.1.0
+name: Release
 
 on:
   push:
     branches: [main]
+    paths:
+      - VERSION
+  workflow_dispatch:
 
 permissions:
   contents: write
+
+concurrency:
+  group: hostforge-release
+  cancel-in-progress: false
 
 jobs:
   release:
@@ -13,29 +20,51 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Read version
+        id: version
+        shell: pwsh
+        run: |
+          $version = (Get-Content VERSION -Raw).Trim()
+          if ($version -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+$') { throw "Invalid version: $version" }
+          "tag=$version" >> $env:GITHUB_OUTPUT
+      - name: Check existing release
+        id: lookup
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.version.outputs.tag }}
+        shell: pwsh
+        run: |
+          gh release view $env:RELEASE_TAG --repo $env:GITHUB_REPOSITORY *> $null
+          if ($LASTEXITCODE -eq 0) {
+            "exists=true" >> $env:GITHUB_OUTPUT
+          } else {
+            "exists=false" >> $env:GITHUB_OUTPUT
+          }
       - uses: actions/setup-go@v6
+        if: steps.lookup.outputs.exists == 'false'
         with:
           go-version: '1.25.x'
       - name: Validate
+        if: steps.lookup.outputs.exists == 'false'
         run: |
           go test ./...
           go vet ./...
       - name: Build distribution
+        if: steps.lookup.outputs.exists == 'false'
         shell: pwsh
+        env:
+          RELEASE_TAG: ${{ steps.version.outputs.tag }}
         run: |
           New-Item -ItemType Directory -Force -Path dist/hostforge | Out-Null
           go build -trimpath -ldflags="-s -w" -o dist/hostforge/hostforge.exe .
           Copy-Item -Recurse web dist/hostforge/web
           Copy-Item START_WINDOWS.bat,README.md,LICENSE,SECURITY.md dist/hostforge/
-          Compress-Archive -Path dist/hostforge/* -DestinationPath dist/hostforge-v0.1.0-windows-x64.zip
-      - name: Publish first release if missing
+          Compress-Archive -Path dist/hostforge/* -DestinationPath "dist/hostforge-$env:RELEASE_TAG-windows-x64.zip"
+      - name: Publish
+        if: steps.lookup.outputs.exists == 'false'
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.version.outputs.tag }}
         shell: pwsh
         run: |
-          gh release view v0.1.0 --repo $env:GITHUB_REPOSITORY *> $null
-          if ($LASTEXITCODE -eq 0) {
-            Write-Output 'Release v0.1.0 already exists'
-            exit 0
-          }
-          gh release create v0.1.0 dist/hostforge-v0.1.0-windows-x64.zip --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --title "Hostforge v0.1.0" --notes-file CHANGELOG.md
+          gh release create $env:RELEASE_TAG "dist/hostforge-$env:RELEASE_TAG-windows-x64.zip" --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --title "Hostforge $env:RELEASE_TAG" --notes-file CHANGELOG.md
