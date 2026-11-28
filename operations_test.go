@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+ "errors"
 	"net/http"
 	"os"
 	"os/exec"
@@ -111,4 +112,32 @@ func TestSteamProcessCancellation(t *testing.T) {
 	defer cancel()
 	start:=time.Now()
 	if err:=runSteamProcess(ctx,cmd,os.Stderr);err==nil || time.Since(start)>10*time.Second { t.Fatal(err,time.Since(start)) }
+}
+
+func TestCS2StageRegistersOnlyAfterSuccess(t *testing.T) {
+ for _,fail:=range []bool{false,true} {
+  a:=App{root:t.TempDir()}
+  ident:=id()
+  dir:=filepath.Join(a.root,"installations",ident,"server")
+  if err:=os.MkdirAll(dir,0700);err!=nil { t.Fatal(err) }
+  path:=filepath.Join(dir,"server.cfg")
+  if err:=os.WriteFile(path,[]byte("original"),0600);err!=nil { t.Fatal(err) }
+  original:=Server{ID:ident,Name:"original",Game:"cs2",Executable:cs2Binary(dir),Directory:filepath.Dir(cs2Binary(dir)),BackupDirectory:dir,Version:"730",Port:27015}
+  a.servers=[]Server{original}
+  ctx,cancel:=context.WithCancel(context.Background())
+  j:=&InstallJob{ID:id(),Kind:"cs2-stage",Game:"cs2",State:"running",SourceServerID:ident,SourceDirectory:dir,cancel:cancel}
+  j.Directory=filepath.Join(a.root,"installations",j.ID)
+  req:=InstallRequest{Name:"copy",Game:"cs2",Port:27016,Consent:true}
+  a.runCS2StageWith(ctx,j,req,func(_ context.Context,j *InstallJob,_ InstallRequest,s *Server)error{
+   copyDir:=filepath.Join(j.Directory,"server")
+   if err:=os.WriteFile(filepath.Join(copyDir,"server.cfg"),[]byte("updated"),0600);err!=nil { return err }
+   if fail { return errors.New("test failure") }
+   s.Executable,s.Directory,s.BackupDirectory,s.Version=cs2Binary(copyDir),filepath.Dir(cs2Binary(copyDir)),copyDir,"730"
+   return nil
+  })
+  if fail && (j.State!="failed" || len(a.servers)!=1) { t.Fatal(j.State,len(a.servers)) }
+  if !fail && (j.State!="complete" || len(a.servers)!=2 || a.servers[1].ID!=j.ID || a.servers[1].Port!=27016) { t.Fatal(j.State,len(a.servers)) }
+  if a.servers[0].ID!=ident || a.servers[0].Port!=27015 { t.Fatal("изменена исходная запись") }
+  if data,err:=os.ReadFile(path);err!=nil || string(data)!="original" { t.Fatal(string(data),err) }
+ }
 }

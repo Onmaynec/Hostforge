@@ -519,7 +519,8 @@ func (a *App) resumeInstall(w http.ResponseWriter,r *http.Request,j *InstallJob)
 	if a.shuttingDown || !j.Resumable || j.Kind!="install" || (j.Game!="minecraft" && j.Game!="cs2") || j.State=="running" || j.State=="cancelling" || j.State=="complete" {
 		http.Error(w,"Продолжение этого задания недоступно",409)
 		return
-	}	if j.Game=="cs2" {
+	}
+	if j.Game=="cs2" {
 		var req struct { ConfirmStopped bool `json:"confirm_stopped"` }
 		if json.NewDecoder(http.MaxBytesReader(w,r.Body,4096)).Decode(&req)!=nil || !req.ConfirmStopped {
 			http.Error(w,"Подтвердите завершение всех процессов SteamCMD перед продолжением",400)
