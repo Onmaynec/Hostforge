@@ -34,22 +34,45 @@ type BackupFile struct {
 	Created string `json:"created"`
 }
 
+func canonicalPath(path string) (string,error) {
+	abs,err := filepath.Abs(path)
+	if err != nil {
+		return "",err
+	}
+	resolved,err := filepath.EvalSymlinks(abs)
+	if err == nil {
+		return resolved,nil
+	}
+	if !os.IsNotExist(err) {
+		return "",err
+	}
+	parent := filepath.Dir(abs)
+	if parent == abs {
+		return "",err
+	}
+	resolved,err = canonicalPath(parent)
+	if err != nil {
+		return "",err
+	}
+	return filepath.Join(resolved,filepath.Base(abs)),nil
+}
+
 func containsPath(parent, child string) bool {
-	a, err := filepath.Abs(parent)
+	a,err := canonicalPath(parent)
+	if err != nil {
+		a,err = filepath.Abs(parent)
+	}
 	if err != nil {
 		return false
 	}
-	b, err := filepath.Abs(child)
+	b,err := canonicalPath(child)
+	if err != nil {
+		b,err = filepath.Abs(child)
+	}
 	if err != nil {
 		return false
 	}
-	if p, err := filepath.EvalSymlinks(a); err == nil {
-		a = p
-	}
-	if p, err := filepath.EvalSymlinks(b); err == nil {
-		b = p
-	}
-	rel, err := filepath.Rel(a, b)
+	rel,err := filepath.Rel(a,b)
 	return err == nil && filepath.IsLocal(rel)
 }
 
@@ -220,6 +243,12 @@ func measureBackup(source string) (uint64,error) {
 }
 
 func createBackup(source, dest string, progress func(int64,int)) error {
+	resolved,err := canonicalPath(source)
+	if err != nil { return err }
+	source = resolved
+	resolved,err = canonicalPath(dest)
+	if err != nil { return err }
+	dest = resolved
 	if containsPath(source,dest) {
 		return errors.New("backup destination is inside source")
 	}

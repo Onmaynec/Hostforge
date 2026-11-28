@@ -9,6 +9,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
+	"fmt"
 	"testing"
 	"time"
 )
@@ -51,6 +53,7 @@ func TestRegistryEditDeleteAndMigration(t *testing.T) {
 	if c.servers[0].Name != "renamed" || c.servers[0].RestartPolicy != "on-failure" { t.Fatal(c.servers) }
 	b.running = map[string]*Runtime{s.ID:{}}
 	if w := request(&b,"DELETE",path,""); w.Code != 409 { t.Fatal(w.Code) }
+	if w := request(&b,"PUT",path,string(payload)); w.Code != 409 { t.Fatal(w.Code) }
 	delete(b.running,s.ID)
 	if w := request(&b,"DELETE",path,""); w.Code != 200 { t.Fatal(w.Code,w.Body.String()) }
 	if len(b.servers) != 0 { t.Fatal(b.servers) }
@@ -204,9 +207,10 @@ func TestForceStopsProcessTree(t *testing.T) {
 	a:=App{root:root,token:"secret",servers:[]Server{s}}
 	path:="/api/servers/"+s.ID
 	if w:=request(&a,"POST",path+"/start","");w.Code!=200 { t.Fatal(w.Code,w.Body.String()) }
-	deadline:=time.Now().Add(2*time.Second)
+	deadline:=time.Now().Add(5*time.Second)
+	ready:=false
 	for time.Now().Before(deadline) {
-		if strings.Contains(request(&a,"GET",path+"/logs","").Body.String(),"child started") { break }
+		if strings.Contains(request(&a,"GET",path+"/logs","").Body.String(),"child started") { ready=true;break }
 		time.Sleep(20*time.Millisecond)
 	}
 	a.mu.Lock()
@@ -216,9 +220,45 @@ func TestForceStopsProcessTree(t *testing.T) {
 	a.mu.Unlock()
 	if rt==nil { t.Fatal("parent exited before force stop") }
 	if w:=request(&a,"POST",path+"/force-stop","");w.Code!=200 { t.Fatal(w.Code,w.Body.String()) }
+	if !ready { t.Fatal("child did not start") }
 	if strings.HasPrefix(label,"direct process only") {
 		t.Skipf("tree attachment unavailable: %s",label)
 	}
 	time.Sleep(3500*time.Millisecond)
 	if _,err:=os.Stat(filepath.Join(games,"child-survived"));!os.IsNotExist(err) { t.Fatal("child survived force stop") }
+}
+
+func TestCanonicalDestination(t *testing.T) {
+	root := t.TempDir()
+	source := filepath.Join(root,"source")
+	if err := os.Mkdir(source,0700); err != nil { t.Fatal(err) }
+	alias := filepath.Join(root,"alias")
+	if err := os.Symlink(source,alias); err != nil { t.Skip(err) }
+	if !containsPath(source,filepath.Join(alias,"not-created","archive.zip")) {
+		t.Fatal("destination alias was not resolved")
+	}
+	if err := createBackup(source,filepath.Join(alias,"recursive.zip"),func(int64,int){}); err == nil {
+		t.Fatal("recursive archive via alias accepted")
+	}
+}
+
+func TestConcurrentRegistryWrites(t *testing.T) {
+	root, games := t.TempDir(),t.TempDir()
+	a := App{root:root,token:"secret"}
+	s := testRecord(t,games)
+	var wg sync.WaitGroup
+	for i:=0;i<8;i++ {
+		wg.Add(1)
+		go func(n int){
+			defer wg.Done()
+			record:=s
+			record.Name=fmt.Sprintf("server %d",n)
+			data,_:=json.Marshal(record)
+			if w:=request(&a,"POST","/api/servers",string(data));w.Code!=200 { t.Errorf("%d: %s",w.Code,w.Body.String()) }
+		}(i)
+	}
+	wg.Wait()
+	b:=App{root:root}
+	if err:=b.loadRegistry();err!=nil { t.Fatal(err) }
+	if len(b.servers)!=8 { t.Fatalf("got %d records",len(b.servers)) }
 }

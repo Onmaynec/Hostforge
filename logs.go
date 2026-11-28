@@ -166,7 +166,11 @@ func readLog(path string, archive int) (string, []int, error) {
 			archives = append(archives, i)
 		}
 	}
-	f, err := os.Open(archivePath(path, archive))
+	target := archivePath(path, archive)
+	if st,err := os.Lstat(target); err == nil && !st.Mode().IsRegular() {
+		return "",nil,errors.New("invalid log file")
+	}
+	f, err := os.Open(target)
 	if os.IsNotExist(err) {
 		return "", archives, nil
 	}
