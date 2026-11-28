@@ -52,7 +52,8 @@ func validateRecord(s *Server, checkFiles bool) error {
 	if s.RestartLimit < 1 || s.RestartLimit > 20 || s.RestartDelay < 1 || s.RestartDelay > 300 || s.StopTimeout < 5 || s.StopTimeout > 300 {
 		return errors.New("Лимит перезапусков: 1–20, задержка: 1–300 с, время ожидания остановки: 5–300 с")
 	}
-		if s.BackupInterval < 0 || s.BackupInterval > 720 {
+		if s.BackupKeep<0 || s.BackupKeep>100 { return errors.New("Хранение автоматических архивов: 0–100 копий") }
+	if s.BackupInterval < 0 || s.BackupInterval > 720 {
 		return errors.New("Интервал копирования: 0–720 часов")
 	}
 	if !checkFiles {
@@ -128,7 +129,7 @@ func (a *App) busy(s Server) bool {
 		return true
 	}
 	for _,job:=range a.jobs {
-		if job.Kind=="update" && job.ServerID==s.ID && (job.State=="running" || job.State=="cancelling") { return true }
+		if ((job.Kind=="update" && job.ServerID==s.ID) || (job.Kind=="cs2-stage" && job.SourceServerID==s.ID)) && (job.State=="running" || job.State=="cancelling") { return true }
 	}
 	j := a.backups[s.ID]
 	return j != nil && j.State == "running"
@@ -151,6 +152,7 @@ func (a *App) registryAPI(w http.ResponseWriter, r *http.Request) {
 			BackupBusy bool `json:"backup_busy"`
 			UpdateBusy bool `json:"update_busy"`
 			CanUpdate bool `json:"can_update"`
+			CanStageCS2 bool `json:"can_stage_cs2"`
 			LastExit string `json:"last_exit,omitempty"`
 		}
 		out := []item{}
@@ -169,9 +171,10 @@ func (a *App) registryAPI(w http.ResponseWriter, r *http.Request) {
 				it.BackupBusy = job.State == "running"
 			}
 			for _,job:=range a.jobs {
-				if job.Kind=="update" && job.ServerID==s.ID && (job.State=="running" || job.State=="cancelling") { it.UpdateBusy=true;break }
+				if ((job.Kind=="update" && job.ServerID==s.ID) || (job.Kind=="cs2-stage" && job.SourceServerID==s.ID)) && (job.State=="running" || job.State=="cancelling") { it.UpdateBusy=true;break }
 			}
 			it.CanUpdate=a.managedMinecraft(s)
+			it.CanStageCS2=a.managedCS2(s)
 			out = append(out, it)
 		}
 		reply(w, out)
@@ -245,5 +248,7 @@ func (a *App) recordAPI(w http.ResponseWriter, r *http.Request, i int) {
 	delete(a.backups, old.ID)
 	delete(a.backupRetry, old.ID)
 	delete(a.monitorHistory,old.ID)
+	delete(a.monitorErrors,old.ID)
+	delete(a.monitorBlocked,old.ID)
 	reply(w, map[string]bool{"ok": true})
 }

@@ -35,6 +35,7 @@ type Server struct {
 	RestartDelay       int      `json:"restart_delay,omitempty"`
 	StopTimeout        int      `json:"stop_timeout,omitempty"`
 	BackupDirectory    string   `json:"backup_directory,omitempty"`
+	BackupKeep int `json:"backup_keep,omitempty"`
 	BackupInterval int `json:"backup_interval,omitempty"`
 	BackupScheduleFrom string `json:"backup_schedule_from,omitempty"`
 }
@@ -51,6 +52,8 @@ type App struct {
 	backups  map[string]*BackupJob
 	backupRetry map[string]time.Time
 	monitorHistory map[string][]MonitorSample
+	monitorErrors map[string]string
+	monitorBlocked map[string]bool
 	shuttingDown bool
 }
 
@@ -154,6 +157,8 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			a.processAPI(w, s, parts[1])
+		case "stage-cs2":
+			a.stageCS2API(w,r,s)
 		case "update", "rollback":
 			a.updateAPI(w,r,i,parts[1])
 		case "config":
@@ -241,6 +246,7 @@ func main() {
 		server.Shutdown(ctx)
 	}()
 	go a.backupScheduler()
+	go a.monitorScheduler()
 	if err := server.Serve(l); err != nil && err != http.ErrServerClosed {
 		log.Fatalf("Ошибка Hostforge: %v", err)
 	}

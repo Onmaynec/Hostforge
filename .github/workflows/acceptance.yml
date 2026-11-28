@@ -1,0 +1,49 @@
+name: Приёмка игровых серверов
+
+on:
+  push:
+    branches: ['release/v0.6.0']
+  workflow_dispatch:
+    inputs:
+      minecraft:
+        description: 'Запустить реальный Minecraft: подтверждаю принятие EULA Minecraft'
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  metadata:
+    name: Реальные метаданные Minecraft
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.25.x'
+      - name: Проверка официального каталога
+        env:
+          HOSTFORGE_LIVE_METADATA: '1'
+        run: go test -run '^TestLiveMinecraftMetadata$' -count=1 -v
+  minecraft:
+    name: Реальная установка Minecraft
+    if: github.event_name == 'workflow_dispatch' && inputs.minecraft
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.25.x'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Установка, запуск, остановка, копирование и обновление
+        env:
+          HOSTFORGE_LIVE_MINECRAFT: '1'
+          HOSTFORGE_ACCEPT_MINECRAFT_EULA: '1'
+        run: go test -run '^TestLiveMinecraft$' -count=1 -timeout=25m -v

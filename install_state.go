@@ -72,7 +72,14 @@ func (a *App) loadJobs() error {
 			for _, s:=range a.servers {
 				if s.ID==ident { j.State,j.Stage,j.ServerID,j.Error="complete","Готов к запуску",ident,"" }
 			}
-			j.Resumable=j.Game=="minecraft" && j.State!="complete"
+			j.Resumable=(j.Game=="minecraft" || j.Game=="cs2") && j.State!="complete"
+		} else if j.Kind=="cs2-stage" && j.Game=="cs2" && validID(j.SourceServerID) {
+			j.Directory=filepath.Join(a.root,"installations",ident)
+			j.SourceDirectory=filepath.Join(a.root,"installations",j.SourceServerID,"server")
+			j.Resumable=false
+			for _,s:=range a.servers {
+				if s.ID==ident { j.State,j.Stage,j.ServerID,j.Error="complete","Обновлённая копия готова",ident,"" }
+			}
 		} else if j.Kind=="update" && validID(j.ServerID) && j.Game=="minecraft" {
 			j.Directory=filepath.Join(a.root,"installations",j.ServerID)
 			j.Resumable=false
@@ -98,7 +105,12 @@ func ensureInstallDir(root, dest string) error {
 	if err:=os.MkdirAll(filepath.Dir(dest),0700);err!=nil { return err }
 	base,err:=filepath.EvalSymlinks(filepath.Dir(dest))
 	if err!=nil { return err }
-	if !containsPath(root,base) { return errors.New("Папка установки выходит за пределы хранилища") }
+	resolvedRoot,err:=filepath.EvalSymlinks(root)
+	if err!=nil { return err }
+	rel,err:=filepath.Rel(root,filepath.Dir(dest))
+	if err!=nil || !filepath.IsLocal(rel) { return errors.New("Папка установки выходит за пределы хранилища") }
+	match,err:=filepath.Rel(filepath.Join(resolvedRoot,rel),base)
+	if err!=nil || match!="." { return errors.New("Папка установки перенаправлена ссылкой") }
 	if err:=os.Mkdir(dest,0700);err!=nil && !os.IsExist(err) { return err }
 	st,err:=os.Lstat(dest)
 	if err!=nil || !st.IsDir() || st.Mode()&os.ModeSymlink!=0 { return errors.New("Папка установки отсутствует или является ссылкой") }

@@ -27,6 +27,8 @@ type BackupJob struct {
 	Error string `json:"error,omitempty"`
 	Source string `json:"-"`
 	Automatic bool `json:"automatic,omitempty"`
+	Warning string `json:"warning,omitempty"`
+	Pruned int `json:"pruned,omitempty"`
 }
 
 type BackupFile struct {
@@ -34,6 +36,7 @@ type BackupFile struct {
 	Path string `json:"path"`
 	Size int64 `json:"size"`
 	Created string `json:"created"`
+	Automatic bool `json:"automatic,omitempty"`
 }
 
 func canonicalPath(path string) (string,error) {
@@ -85,7 +88,7 @@ func overlap(a, b string) bool {
 func (a *App) storageConflict(s Server) bool {
 	s = defaults(s)
 	for _, job := range a.jobs {
-		if (job.State == "running" || job.State == "cancelling") && overlap(s.BackupDirectory, job.Directory) {
+		if (job.State == "running" || job.State == "cancelling") && (overlap(s.BackupDirectory,job.Directory) || (job.SourceDirectory!="" && overlap(s.BackupDirectory,job.SourceDirectory))) {
 			return true
 		}
 	}
@@ -110,7 +113,7 @@ func (a *App) storageConflict(s Server) bool {
 
 func (a *App) launchConflict(s Server) bool {
 	for _, job := range a.jobs {
-		if (job.State == "running" || job.State == "cancelling") && overlap(s.Directory, job.Directory) {
+		if (job.State == "running" || job.State == "cancelling") && (overlap(s.Directory,job.Directory) || (job.SourceDirectory!="" && overlap(s.Directory,job.SourceDirectory))) {
 			return true
 		}
 	}
@@ -137,6 +140,8 @@ func (a *App) backupList(s Server) ([]BackupFile, error) {
 		return nil, err
 	}
 	files := []BackupFile{}
+	root,rootErr:=a.openBackupRoot(s.ID)
+	if rootErr==nil { defer root.Close() }
 	for _, entry := range entries {
 		ident := strings.TrimSuffix(entry.Name(), ".zip")
 		if !strings.HasSuffix(entry.Name(), ".zip") || !validID(ident) {
@@ -146,9 +151,14 @@ func (a *App) backupList(s Server) ([]BackupFile, error) {
 		if err != nil || !info.Mode().IsRegular() {
 			continue
 		}
-		files = append(files, BackupFile{ident, filepath.Join(dir, entry.Name()), info.Size(), info.ModTime().UTC().Format(time.RFC3339)})
+		files=append(files,BackupFile{ID:ident,Path:filepath.Join(dir,entry.Name()),Size:info.Size(),Created:info.ModTime().UTC().Format(time.RFC3339Nano),Automatic:rootErr==nil && isAutomatic(root,ident)})
 	}
-	sort.Slice(files, func(i,j int) bool { return files[i].Created > files[j].Created })
+	sort.Slice(files,func(i,j int)bool{
+		a,_:=time.Parse(time.RFC3339Nano,files[i].Created)
+		b,_:=time.Parse(time.RFC3339Nano,files[j].Created)
+		if a.Equal(b) { return files[i].ID>files[j].ID }
+		return a.After(b)
+	})
 	return files, nil
 }
 
@@ -162,7 +172,7 @@ func (a *App) backupAPI(w http.ResponseWriter, r *http.Request, s Server, action
 		}
 		var total int64
 		for _,f:=range files { total+=f.Size }
-		reply(w, map[string]any{"total_bytes":total,"backups":files, "job":a.backups[s.ID], "source":s.BackupDirectory, "next_backup":nextBackup(s, files), "retry_at":retryAt(a.backupRetry[s.ID])})
+		reply(w, map[string]any{"total_bytes":total,"keep_automatic":s.BackupKeep,"backups":files, "job":a.backups[s.ID], "source":s.BackupDirectory, "next_backup":nextBackup(s, files), "retry_at":retryAt(a.backupRetry[s.ID])})
 		return
 	}
 	if r.Method != "POST" && !(action=="backups" && r.Method=="DELETE") {
@@ -254,7 +264,21 @@ func (a *App) runBackup(job *BackupJob, source, dest string) {
 		job.State = "complete"
 		if job.Kind == "backup" {
 			for ident, current := range a.backups {
-				if current == job { delete(a.backupRetry, ident) }
+				if current==job {
+					delete(a.backupRetry,ident)
+					if job.Automatic {
+						for _,s:=range a.servers {
+							if s.ID!=ident { continue }
+							if err:=a.markAutomatic(s,archiveID(dest));err!=nil {
+								job.Warning="Копия создана, но не отмечена для ротации: "+err.Error()
+							} else {
+								job.Pruned,err=a.pruneAutomatic(s,archiveID(dest))
+								if err!=nil { job.Warning="Копия создана, ротация выполнена не полностью: "+err.Error() }
+							}
+							break
+						}
+					}
+				}
 			}
 		}
 	}
@@ -389,7 +413,12 @@ func createBackupContext(ctx context.Context,source,dest string,progress func(in
 	return os.Rename(dest+".part",dest)
 }
 
-func restoreBackup(source, dest string, progress func(int64,int)) error {
+func restoreBackup(source,dest string,progress func(int64,int)) error {
+	return restoreBackupContext(context.Background(),source,dest,progress)
+}
+
+func restoreBackupContext(ctx context.Context,source,dest string,progress func(int64,int)) error {
+	if err:=ctx.Err();err!=nil { return err }
 	z, err := zip.OpenReader(source)
 	if z != nil {
 		defer z.Close()
@@ -402,6 +431,7 @@ func restoreBackup(source, dest string, progress func(int64,int)) error {
 	}
 	var declared uint64
 	for _, entry := range z.File {
+		if err:=ctx.Err();err!=nil { return err }
 		rel := strings.TrimSuffix(entry.Name,"/")
 		if rel == "" || strings.Contains(rel,"\\") || strings.Contains(rel,":") || !filepath.IsLocal(filepath.FromSlash(rel)) || filepath.ToSlash(filepath.Clean(filepath.FromSlash(rel))) != rel {
 			return errors.New("Небезопасный путь в архиве")
@@ -425,6 +455,7 @@ func restoreBackup(source, dest string, progress func(int64,int)) error {
 	defer func(){ if !success { os.RemoveAll(dest) } }()
 	var bytes int64
 	for i, entry := range z.File {
+		if err:=ctx.Err();err!=nil { return err }
 		path := filepath.Join(dest, filepath.FromSlash(entry.Name))
 		if entry.Mode().IsDir() {
 			if err := os.MkdirAll(path,0700); err != nil {
@@ -443,7 +474,7 @@ func restoreBackup(source, dest string, progress func(int64,int)) error {
 				src.Close()
 				return err
 			}
-			n, err := io.Copy(f,io.LimitReader(src,int64(entry.UncompressedSize64)+1))
+			n, err := io.Copy(f,io.LimitReader(cancelledReader{ctx,src},int64(entry.UncompressedSize64)+1))
 			src.Close()
 			closeErr := f.Close()
 			if err != nil {
@@ -459,6 +490,7 @@ func restoreBackup(source, dest string, progress func(int64,int)) error {
 		}
 		progress(bytes,i+1)
 	}
+	if err:=ctx.Err();err!=nil { return err }
 	success = true
 	return nil
 }
@@ -472,7 +504,7 @@ func (a *App) deleteBackup(w http.ResponseWriter,r *http.Request,s Server) {
 	files,err:=a.backupList(s)
 	if err!=nil { http.Error(w,"Ошибка чтения архивов: "+err.Error(),500);return }
 	if len(files)<2 { http.Error(w,"Последнюю резервную копию удалять нельзя",409);return }
-	root,err:=os.OpenRoot(filepath.Join(a.root,"backups",s.ID))
+	root,err:=a.openBackupRoot(s.ID)
 	if err!=nil { http.Error(w,"Не удалось открыть хранилище архивов",400);return }
 	defer root.Close()
 	name:=req.ID+".zip"
@@ -480,6 +512,6 @@ func (a *App) deleteBackup(w http.ResponseWriter,r *http.Request,s Server) {
 		http.Error(w,"Архив не найден или является ссылкой",404)
 		return
 	}
-	if err:=root.Remove(name);err!=nil { http.Error(w,"Не удалось удалить архив: "+err.Error(),500);return }
+	if err:=removeArchive(root,req.ID);err!=nil { http.Error(w,"Не удалось удалить архив: "+err.Error(),500);return }
 	reply(w,map[string]bool{"ok":true})
 }

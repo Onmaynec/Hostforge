@@ -47,7 +47,7 @@ small.note{color:#747474;font-size:11px}details[open] summary{margin-bottom:20px
 </head>
 <body>
 <div class="shell">
-<aside><div class="logo"><span>H</span>HOSTFORGE</div><div class="nav">Управление серверами</div><div class="side-links"><a href="#servers-panel">Серверы</a><a href="#install-panel">Установка</a><a href="#console-panel">Консоль</a></div><div class="foot">ЛОКАЛЬНЫЙ УЗЕЛ<br>127.0.0.1:8788<br>ВЕРСИЯ 0.5.0</div></aside>
+<aside><div class="logo"><span>H</span>HOSTFORGE</div><div class="nav">Управление серверами</div><div class="side-links"><a href="#servers-panel">Серверы</a><a href="#install-panel">Установка</a><a href="#console-panel">Консоль</a></div><div class="foot">ЛОКАЛЬНЫЙ УЗЕЛ<br>127.0.0.1:8788<br>ВЕРСИЯ 0.6.0</div></aside>
 <main>
 <div class="kicker">Инфраструктура / Обзор</div>
 <h1>Управление серверами</h1>
@@ -105,7 +105,7 @@ small.note{color:#747474;font-size:11px}details[open] summary{margin-bottom:20px
 <div class="metric"><small>Локальный TCP-порт</small><b id="monitor-port">—</b></div>
 <div class="metric"><small>Ответ игры</small><b id="monitor-game">—</b></div>
 <div class="metric"><small>Игроки (по ответу игры)</small><b id="monitor-players">—</b></div>
-</div><p id="monitor-details" class="help"></p><details id="monitor-history"><summary>Последние измерения</summary><div id="monitor-history-list" class="help"></div></details><p class="help">Проверяется локальный адрес и заданный порт. Ответ Minecraft или CS2 не гарантирует возможность подключения игроков и не подтверждает принадлежность порта процессу.</p>
+</div><p id="monitor-details" class="help"></p><details id="monitor-history"><summary>Последние измерения</summary><p id="monitor-history-info" class="help" role="status"></p><div id="monitor-history-list" class="help" style="max-height:260px;overflow:auto" tabindex="0" aria-label="История диагностики"></div></details><p class="help">Проверяется локальный адрес и заданный порт. Ответ Minecraft или CS2 не гарантирует возможность подключения игроков и не подтверждает принадлежность порта процессу.</p>
 </section>
 <div class="dialog-section" id="settings-section">
 <h3>Параметры запуска</h3>
@@ -124,6 +124,8 @@ small.note{color:#747474;font-size:11px}details[open] summary{margin-bottom:20px
 <label class="wide">Папка для резервного копирования<input name="backup_directory" required></label>
 <label>Интервал копирования (часы)<input name="backup_interval" type="number" min="0" max="720" step="1" value="0" required></label>
 <div class="help">0 — отключено. Копирование по расписанию выполняется только при остановленном сервере.</div>
+<label>Хранить автоматических копий<input name="backup_keep" type="number" min="0" max="100" step="1" value="0" required></label>
+<div class="help">0 — без ротации. Ротация удаляет старые автоматические архивы только после успешной новой автокопии. Ручные копии и копии перед обновлением не затрагиваются.</div>
 <div class="wide action-line"><button type="submit" class="primary">Сохранить настройки</button><button type="button" id="delete-record">Удалить запись</button></div>
 </fieldset>
 </form>
@@ -148,6 +150,17 @@ small.note{color:#747474;font-size:11px}details[open] summary{margin-bottom:20px
 <div class="action-line" style="margin-top:12px"><button class="primary" type="button" id="update-server">Обновить сервер</button><button type="button" id="rollback-server" hidden>Вернуть предыдущий JAR</button></div>
 <p class="help" id="update-previous"></p>
 </section>
+<section class="dialog-section" id="cs2-stage-section" hidden>
+<div class="panel-head"><h3>Подготовка обновления CS2</h3><span class="badge">Экспериментально</span></div>
+<p class="help">Hostforge сохранит полную ZIP-копию, распакует её в отдельную папку и запустит проверку SteamCMD только на копии. Исходная установка не заменяется. Потребуется значительное свободное место. Проверьте настройки новой записи перед запуском.</p>
+<div style="display:grid;gap:10px">
+<label>Название новой записи<input id="cs2-stage-name" maxlength="128" placeholder="CS2 — обновлённая копия"></label>
+<label>Исполняемый файл SteamCMD (необязательный абсолютный путь)<input id="cs2-stage-tool" placeholder="Автоматический поиск"></label>
+<label>Порт новой записи<input type="number" id="cs2-stage-port" min="1" max="65535" value="27015"></label>
+<label class="consent"><input id="cs2-stage-consent" type="checkbox"> <span>Я принимаю <a href="https://store.steampowered.com/subscriber_agreement/" target="_blank" rel="noopener noreferrer">условия Steam</a>, подтверждаю завершение всех внешних процессов игры и SteamCMD и разрешаю подготовку копии.</span></label>
+<div class="action-line"><button type="button" class="primary" id="cs2-stage-button">Подготовить обновление</button></div>
+</div>
+</section>
 <div class="dialog-section" id="backup-section">
 <div class="panel-head"><h3>Резервные копии остановленного сервера</h3><button class="primary" type="button" id="create-backup">Создать копию</button></div>
 <p class="help" id="backup-source"></p><p class="help" id="backup-total"></p><p class="help" id="backup-next"></p>
@@ -159,7 +172,7 @@ small.note{color:#747474;font-size:11px}details[open] summary{margin-bottom:20px
 <script>
 const token='TOKEN_PLACEHOLDER';
 let selected=null,refreshing=false,serverSnapshot='',jobSnapshot='',managed=null,backupSnapshot='',currentServers=[];
-let configDoc=null,configBaseline='',configLoading=false,configSaving=false,managerEpoch=0,managerVersion='',managerArgs='';
+let configDoc=null,configBaseline='',configLoading=false,configSaving=false,managerEpoch=0,managerVersion='',managerArgs='',monitorHistorySnapshot='';
 const $=id=>document.getElementById(id);
 const gameNames={minecraft:'Minecraft Java',cs2:'Counter-Strike 2',custom:'Пользовательский процесс'};
 const stateNames={running:'Выполняется',cancelling:'Отмена…',cancelled:'Отменено',failed:'Ошибка',complete:'Завершено',interrupted:'Прервано'};
@@ -217,9 +230,12 @@ function renderJobs(jobs){
  $('jobs').replaceChildren();
  for(const j of jobs){
   const card=el('div',undefined,'job');
-  const head=el('div',undefined,'job-head');head.append(el('strong',j.name+' / '+nameOf(gameNames,j.game)+(j.kind==='update'?' / обновление':'')),el('span',nameOf(stateNames,j.state),'badge'));
+  const head=el('div',undefined,'job-head');head.append(el('strong',j.name+' / '+nameOf(gameNames,j.game)+(j.kind==='update'?' / обновление':j.kind==='cs2-stage'?' / подготовка копии':'')),el('span',nameOf(stateNames,j.state),'badge'));
   if(j.state==='running')head.append(action('Отменить',async()=>{await api('install/'+j.id+'/cancel','POST');await refresh();}));
-  if(j.resumable&&!active)head.append(action('Продолжить',async()=>{if(confirm('Продолжить прежнюю установку Minecraft в той же папке?')){await api('install/'+j.id+'/resume','POST');await refresh();}}));
+  if(j.resumable&&!active)head.append(action('Продолжить',async()=>{
+   const message=j.game==='cs2'?'Продолжить установку CS2 в прежней папке? Подтвердите, что все процессы SteamCMD завершены, включая внешние.':'Продолжить прежнюю установку Minecraft в той же папке?';
+   if(confirm(message)){await api('install/'+j.id+'/resume','POST',j.game==='cs2'?{confirm_stopped:true}:{});await refresh();}
+  }));
   if(j.state!=='running'&&j.state!=='cancelling')head.append(action('Убрать из истории',async()=>{if(confirm('Убрать запись задания? Игровые файлы и частичные загрузки останутся на диске.')){await api('install/'+j.id,'DELETE');await refresh();}}));
   card.append(head,el('p',j.stage),el('p',j.directory));
   if(j.state==='running'||j.state==='cancelling'){
@@ -228,7 +244,7 @@ function renderJobs(jobs){
    else card.append(progress);
   }
   if(j.error)card.append(el('p',j.error));
-  if(['failed','cancelled','interrupted'].includes(j.state))card.append(el('p',j.resumable?'Устраните причину ошибки и нажмите «Продолжить». Проверенные данные будут использованы повторно.':j.kind==='update'?'Версия запуска не меняется до успешного завершения. Повторите обновление из рабочего пространства.':'В папке установки могли остаться файлы. Устраните ошибку и запустите новую установку.'));
+  if(['failed','cancelled','interrupted'].includes(j.state))card.append(el('p',j.resumable?(j.game==='cs2'?'Устраните ошибку, убедитесь в завершении всех процессов SteamCMD и продолжите установку. SteamCMD проверит уже загруженные файлы.':'Устраните причину ошибки и нажмите «Продолжить». Проверенные данные будут использованы повторно.'):j.kind==='cs2-stage'?'Исходная установка сохранена. Незавершённая копия не зарегистрирована.':j.kind==='update'?'Версия запуска не меняется до успешного завершения. Повторите обновление из рабочего пространства.':'В папке установки могли остаться файлы. Устраните ошибку и запустите новую установку.'));
   if(j.log){const det=el('details');det.dataset.job=j.id;det.open=opened.has(j.id);det.append(el('summary','Вывод SteamCMD'),el('pre',j.log));card.append(det);}
   $('jobs').append(card);
  }
@@ -260,19 +276,19 @@ async function refreshLogs(){
 $('logarchive').onchange=()=>run(refreshLogs);
 function busy(s){return s.running||s.restarting||s.backup_busy||s.update_busy;}
 async function openManager(s){
- managed=s.id;backupSnapshot='';managerEpoch++;managerVersion=s.version||'';managerArgs=JSON.stringify(s.args||[]);$('update-version').replaceChildren(new Option('Последняя стабильная','latest'));configDoc=null;configBaseline='';configLoading=false;configSaving=false;
+ managed=s.id;backupSnapshot='';monitorHistorySnapshot='';managerEpoch++;$('cs2-stage-name').value=s.name.length<100?s.name+' — копия':s.name;$('cs2-stage-tool').value='';$('cs2-stage-port').value=s.port||27015;$('cs2-stage-consent').checked=false;managerVersion=s.version||'';managerArgs=JSON.stringify(s.args||[]);$('update-version').replaceChildren(new Option('Последняя стабильная','latest'));configDoc=null;configBaseline='';configLoading=false;configSaving=false;
  $('manage-title').textContent=s.name;
  $('manager-error').textContent='';
  $('backup-job').replaceChildren();$('backup-list').replaceChildren();
  const fields=$('edit-form').elements;
- for(const key of ['name','game','executable','directory','port','restart_policy','restart_limit','restart_delay','stop_timeout','backup_directory','backup_interval'])fields[key].value=s[key]??(['port','backup_interval'].includes(key)?0:'');
+ for(const key of ['name','game','executable','directory','port','restart_policy','restart_limit','restart_delay','stop_timeout','backup_directory','backup_interval','backup_keep'])fields[key].value=s[key]??(['port','backup_interval','backup_keep'].includes(key)?0:'');
  fields.args.value=(s.args||[]).join('\n');
  $('config-section').hidden=s.game==='custom';
  $('config-link').hidden=s.game==='custom';$('config-confirm-label').hidden=s.game!=='minecraft';
  $('config-text').value='';$('config-path').textContent='';$('config-status').textContent='';$('config-confirm').checked=false;
  $('config-warnings').hidden=true;
  for(const key of ['monitor-uptime','monitor-memory','monitor-disk','monitor-port','monitor-game','monitor-players'])$(key).textContent='—';
- $('monitor-time').textContent='Ожидание данных';$('monitor-details').textContent='';$('monitor-history-list').replaceChildren();
+ $('monitor-time').textContent='Ожидание данных';$('monitor-details').textContent='';$('monitor-history-list').replaceChildren();$('monitor-history-info').textContent='';monitorHistorySnapshot='';
  updateConfigControls();
  $('manager').showModal();
  $('manager').scrollTop=0;
@@ -340,9 +356,16 @@ async function refreshMonitor(ident,epoch){
   const g=m.game_status||{};
   $('monitor-game').textContent=({responding:'Есть ответ','no-response':'Нет ответа','invalid-response':'Неизвестный ответ','not-checked':'Не проверяется'})[g.state]||'—';
   $('monitor-players').textContent=g.players==null?'—':g.players+' / '+g.max_players;
-  $('monitor-history-list').replaceChildren(...(m.history||[]).slice().reverse().map(h=>el('p',new Date(h.at).toLocaleTimeString('ru-RU')+' · '+(({responding:'Есть ответ','no-response':'Нет ответа','invalid-response':'Неизвестный ответ','not-checked':'Не проверяется'})[h.state]||'—')+(h.players==null?'':' · игроков: '+h.players))));
+  const history=m.history||[],historyShot=JSON.stringify(history);
+  $('monitor-history-info').textContent=m.history_error||('Сохранено '+history.length+' из 240 измерений, не чаще одного за 30 секунд.');
+  if(historyShot!==monitorHistorySnapshot){
+   monitorHistorySnapshot=historyShot;
+   const list=$('monitor-history-list'),scroll=list.scrollTop;
+   list.replaceChildren(...history.slice().reverse().map(h=>el('p',new Date(h.at).toLocaleString('ru-RU')+' · '+(({responding:'Есть ответ','no-response':'Нет ответа','invalid-response':'Неизвестный ответ','not-checked':'Не проверяется'})[h.state]||'—')+(h.players==null?'':' · игроков: '+h.players)+(h.memory_bytes==null?'':' · '+mib(h.memory_bytes)+' МиБ'))));
+   list.scrollTop=scroll;
+  }
   $('monitor-details').textContent=[g.version?'Версия ответа: '+g.version:'',g.map?'Карта: '+g.map:''].filter(Boolean).join(' · ');
- }catch(error){if(epoch===managerEpoch){$('monitor-time').textContent='Нет данных';$('monitor-details').textContent='';$('monitor-history-list').replaceChildren();for(const key of ['monitor-uptime','monitor-memory','monitor-disk','monitor-port','monitor-game','monitor-players'])$(key).textContent='—';}}
+ }catch(error){if(epoch===managerEpoch){$('monitor-time').textContent='Нет данных';$('monitor-details').textContent='';$('monitor-history-list').replaceChildren();$('monitor-history-info').textContent='';monitorHistorySnapshot='';for(const key of ['monitor-uptime','monitor-memory','monitor-disk','monitor-port','monitor-game','monitor-players'])$(key).textContent='—';}}
 }
 async function refreshManager(){
  const ident=managed,epoch=managerEpoch,s=currentServers.find(x=>x.id===ident);
@@ -351,7 +374,7 @@ async function refreshManager(){
   managerVersion=s.version||'';managerArgs=JSON.stringify(s.args||[]);
   $('edit-form').elements.args.value=(s.args||[]).join('\n');
  }
- $('update-section').hidden=!s.can_update;$('update-link').hidden=!s.can_update;
+ $('update-section').hidden=!s.can_update;$('cs2-stage-section').hidden=!s.can_stage_cs2;$('update-link').hidden=!s.can_update&&!s.can_stage_cs2;$('update-link').href=s.can_stage_cs2?'#cs2-stage-section':'#update-section';$('cs2-stage-button').disabled=busy(s);
  $('update-current').textContent=s.version||'';
  $('update-previous').textContent=s.previous_version?'Предыдущий JAR: '+s.previous_version+' · откат не восстанавливает мир.':'Предыдущего JAR пока нет.';
  $('rollback-server').hidden=!s.previous_version;
@@ -362,7 +385,7 @@ async function refreshManager(){
  updateConfigControls();
  const [data]=await Promise.all([api('servers/'+ident+'/backups'),refreshMonitor(ident,epoch)]);
  if(epoch!==managerEpoch)return;
- $('backup-source').textContent='Папка для резервного копирования: '+data.source;$('backup-total').textContent='Архивов: '+data.backups.length+' · '+gib(data.total_bytes??data.backups.reduce((sum,b)=>sum+b.size,0));
+ $('backup-source').textContent='Папка для резервного копирования: '+data.source;$('backup-total').textContent='Архивов: '+data.backups.length+' · '+gib(data.total_bytes??data.backups.reduce((sum,b)=>sum+b.size,0))+' · '+(data.keep_automatic?'Хранить автом. копий: '+data.keep_automatic:'Без автоматической ротации');
  const due=data.next_backup?new Date(data.next_backup):null;
  $('backup-next').textContent=!due?'Расписание отключено.':(due<=new Date()?'Срок копирования наступил. Ожидается остановка серверов и завершение операций.':'Следующая копия: '+due.toLocaleString('ru-RU'))+(data.retry_at?' · повторная попытка после '+new Date(data.retry_at).toLocaleString('ru-RU'):'');
  const shot=JSON.stringify([data,busy(s)]);
@@ -373,14 +396,14 @@ async function refreshManager(){
   const j=data.job,node=el('div',undefined,'backup-job');
   node.append(el('b',nameOf(kindNames,j.kind)+' / '+nameOf(stateNames,j.state)+(j.automatic?' · по расписанию':'')),el('div',j.files+' элемент(ов) · '+mib(j.bytes)+' МиБ обработано'));
   if(j.path)node.append(el('div',j.path));
-  if(j.error)node.append(el('div',j.error));
+  if(j.error)node.append(el('div',j.error));if(j.warning)node.append(el('div',j.warning));if(j.pruned)node.append(el('div','Удалено старых автоматических копий: '+j.pruned));
   $('backup-job').append(node);
   if(j.state==='running'){$('create-backup').disabled=true;$('edit-fields').disabled=true;}
  }
  if(!data.backups.length)$('backup-list').append(el('p','Нет завершённых резервных копий.','help'));
  for(const b of data.backups){
   const line=el('div',undefined,'backup-item'),desc=el('div');
-  desc.append(el('strong',new Date(b.created).toLocaleString('ru-RU')+' · '+mib(b.size)+' МиБ'),el('small',b.path));
+  desc.append(el('strong',new Date(b.created).toLocaleString('ru-RU')+' · '+mib(b.size)+' МиБ'+(b.automatic?' · автоматическая':' · защищена от ротации')),el('small',b.path));
   const button=action('Восстановить копию',async()=>{if(confirm('Распаковать архив в новую папку? Исходные файлы не изменятся.')){await api('servers/'+ident+'/restore','POST',{id:b.id});await refresh();}});
   button.disabled=busy(s)||(data.job&&data.job.state==='running');
   const remove=action('Удалить архив',async()=>{if(confirm('Безвозвратно удалить этот ZIP-архив?')){await api('servers/'+ident+'/backups','DELETE',{id:b.id,confirm:true});await refresh();}});
@@ -405,11 +428,19 @@ $('rollback-server').onclick=()=>run(async()=>{
  if(!confirm('Вернуть предыдущий JAR? Мир и настройки не откатываются; сохраните мир отдельно, иначе старая версия может его повредить.'))return;
  await api('servers/'+managed+'/rollback','POST',{consent:true});$('manager').close();await refresh();
 });
+$('cs2-stage-button').onclick=()=>run(async()=>{
+ if(configDirty()||configSaving){$('manager-error').textContent='Сначала сохраните или загрузите заново игровую конфигурацию.';return;}
+ const name=$('cs2-stage-name').value.trim(),tool=$('cs2-stage-tool').value.trim(),port=Number($('cs2-stage-port').value),consent=$('cs2-stage-consent').checked;
+ if(!name||!port||port<1||port>65535||!consent){$('manager-error').textContent='Укажите название, допустимый порт и подтвердите условия.';return;}
+ if(!confirm('Подготовить отдельную копию CS2? Исходная установка и её запись останутся на диске.'))return;
+ await api('servers/'+managed+'/stage-cs2','POST',{name,tool,port,consent});
+ $('manager').close();await refresh();$('install-panel').scrollIntoView({block:'start'});
+});
 $('edit-form').onsubmit=event=>{
  event.preventDefault();if(configDirty()||configSaving||configLoading){$('manager-error').textContent='Сохраните или загрузите заново игровую конфигурацию перед изменением параметров запуска.';return;}const ident=managed,data=Object.fromEntries(new FormData(event.target));
  data.args=data.args.split(/\r?\n/).filter(Boolean);
- for(const k of ['port','restart_limit','restart_delay','stop_timeout','backup_interval'])data[k]=Number(data[k]);
- run(async()=>{const epoch=managerEpoch;await api('servers/'+ident,'PUT',data);if(epoch!==managerEpoch)return;$('manage-title').textContent=data.name;configDoc=null;configBaseline='';$('config-text').value='';$('config-section').hidden=data.game==='custom';$('config-link').hidden=data.game==='custom';$('config-confirm-label').hidden=data.game!=='minecraft';$('config-path').textContent='';$('config-status').textContent='';$('config-warnings').hidden=true;updateConfigControls();await refresh();if(data.game!=='custom')await loadConfig();});
+ for(const k of ['port','restart_limit','restart_delay','stop_timeout','backup_interval','backup_keep'])data[k]=Number(data[k]);
+ run(async()=>{const previous=currentServers.find(s=>s.id===ident);if(data.backup_keep>0&&data.backup_keep!==(previous?.backup_keep||0)&&!confirm('Включить ротацию? После следующей успешной автоматической копии старые автоматические архивы сверх лимита будут удалены.'))return;const epoch=managerEpoch;await api('servers/'+ident,'PUT',data);if(epoch!==managerEpoch)return;$('manage-title').textContent=data.name;configDoc=null;configBaseline='';$('config-text').value='';$('config-section').hidden=data.game==='custom';$('config-link').hidden=data.game==='custom';$('config-confirm-label').hidden=data.game!=='minecraft';$('config-path').textContent='';$('config-status').textContent='';$('config-warnings').hidden=true;updateConfigControls();await refresh();if(data.game!=='custom')await loadConfig();});
 };
 $('delete-record').onclick=()=>run(async()=>{
  if(!allowClose())return;

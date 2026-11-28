@@ -52,6 +52,8 @@ type InstallJob struct {
 	Kind string `json:"kind,omitempty"`
 	Resumable bool `json:"resumable,omitempty"`
 	TargetJar string `json:"target_jar,omitempty"`
+	SourceServerID string `json:"source_server_id,omitempty"`
+	SourceDirectory string `json:"source_directory,omitempty"`
 	request InstallRequest
 	persist bool
 	cancel context.CancelFunc
@@ -345,7 +347,7 @@ func (a *App) installAPI(w http.ResponseWriter, r *http.Request) {
 					reply(w,job)
 					return
 				case "resume":
-					a.resumeInstall(w,job)
+					a.resumeInstall(w,r,job)
 					return
 				}
 			}
@@ -384,7 +386,7 @@ func (a *App) runInstall(ctx context.Context, job *InstallJob, req InstallReques
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if ctx.Err()!=nil {
-		job.State,job.Stage,job.Resumable="cancelled","Отменено",job.Game=="minecraft"
+		job.State,job.Stage,job.Resumable="cancelled","Отменено",(job.Game=="minecraft" || job.Game=="cs2")
 		a.persistJob(job)
 		return
 	}
@@ -399,7 +401,7 @@ func (a *App) runInstall(ctx context.Context, job *InstallJob, req InstallReques
 		if err!=nil { a.servers=a.servers[:len(a.servers)-1] }
 	}
 	if err!=nil {
-		job.State,job.Error,job.Resumable="failed","Ошибка установки: "+err.Error(),job.Game=="minecraft"
+		job.State,job.Error,job.Resumable="failed","Ошибка установки: "+err.Error(),(job.Game=="minecraft" || job.Game=="cs2")
 	} else {
 		job.State,job.Stage,job.ServerID,job.Resumable="complete","Готов к запуску",s.ID,false
 	}
@@ -513,10 +515,16 @@ func (a *App) installMinecraft(ctx context.Context, job *InstallJob, req Install
 	return nil
 }
 
-func (a *App) resumeInstall(w http.ResponseWriter,j *InstallJob) {
-	if a.shuttingDown || !j.Resumable || j.Kind!="install" || j.Game!="minecraft" || j.State=="running" || j.State=="cancelling" || j.State=="complete" {
+func (a *App) resumeInstall(w http.ResponseWriter,r *http.Request,j *InstallJob) {
+	if a.shuttingDown || !j.Resumable || j.Kind!="install" || (j.Game!="minecraft" && j.Game!="cs2") || j.State=="running" || j.State=="cancelling" || j.State=="complete" {
 		http.Error(w,"Продолжение этого задания недоступно",409)
 		return
+	}	if j.Game=="cs2" {
+		var req struct { ConfirmStopped bool `json:"confirm_stopped"` }
+		if json.NewDecoder(http.MaxBytesReader(w,r.Body,4096)).Decode(&req)!=nil || !req.ConfirmStopped {
+			http.Error(w,"Подтвердите завершение всех процессов SteamCMD перед продолжением",400)
+			return
+		}
 	}
 	for _,s:=range a.servers {
 		if s.ID==j.ID {
@@ -620,7 +628,7 @@ func (a *App) installCS2(ctx context.Context, job *InstallJob, req InstallReques
 			return errors.New("SteamCMD не найден; установите его или укажите исполняемый файл")
 		}
 		a.stage(job, "Загрузка SteamCMD с серверов Valve")
-		tools := filepath.Join(job.Directory, "steamcmd")
+		tools := filepath.Join(job.Directory, "steamcmd-"+id())
 		if err := os.Mkdir(tools, 0700); err != nil {
 			return err
 		}
@@ -636,15 +644,18 @@ func (a *App) installCS2(ctx context.Context, job *InstallJob, req InstallReques
 	}
 	a.stage(job, "SteamCMD: установка приложения 730")
 	installDir := filepath.Join(job.Directory, "server")
-	if err := os.Mkdir(installDir, 0700); err != nil {
+	if err := ensureInstallDir(a.root,installDir); err != nil {
 		return err
 	}
-	cmd := exec.CommandContext(ctx, steam, "+force_install_dir", installDir, "+login", "anonymous", "+app_update", "730", "validate", "+quit")
+	cmd := exec.Command(steam, "+force_install_dir", installDir, "+login", "anonymous", "+app_update", "730", "validate", "+quit")
 	cmd.Dir = filepath.Dir(steam)
 	out := installOutput{a, job}
 	cmd.Stdout, cmd.Stderr = out, out
 	cmd.WaitDelay = 5*time.Second
-	if err := cmd.Run(); err != nil {
+	a.mu.Lock()
+	job.Log=""
+	a.mu.Unlock()
+	if err := runSteamProcess(ctx,cmd,out); err != nil {
 		return fmt.Errorf("Ошибка SteamCMD: %w", err)
 	}
 	bin := filepath.Join(installDir, "game", "cs2.sh")
@@ -657,7 +668,7 @@ func (a *App) installCS2(ctx context.Context, job *InstallJob, req InstallReques
 	if !strings.Contains(steamLog, "Success! App '730' fully installed.") && !strings.Contains(steamLog, "Success! App '730' already up to date.") {
 		return errors.New("SteamCMD не подтвердил успешную установку; проверьте журнал установки")
 	}
-	st, err := os.Stat(bin)
+	st, err := os.Lstat(bin)
 	if err != nil || !st.Mode().IsRegular() {
 		return errors.New("После работы SteamCMD не найден исполняемый файл CS2; проверьте журнал установки")
 	}
@@ -665,4 +676,28 @@ func (a *App) installCS2(ctx context.Context, job *InstallJob, req InstallReques
 	s.BackupDirectory = installDir
 	s.Args = []string{"-dedicated", "-console", "-port", strconv.Itoa(req.Port), "+map", "de_dust2"}
 	return nil
+}
+
+func runSteamProcess(ctx context.Context,cmd *exec.Cmd,out io.Writer) error {
+	if err:=ctx.Err();err!=nil { return err }
+	prepareProcess(cmd)
+	if err:=cmd.Start();err!=nil { return err }
+	tree,warning:=attachProcess(cmd)
+	if warning!=nil { fmt.Fprintln(out,"Предупреждение: SteamCMD отслеживается только как основной процесс:",warning) }
+	done:=make(chan struct{})
+	joined:=make(chan struct{})
+	go func(){
+		defer close(joined)
+		select {
+		case <-ctx.Done():
+			if err:=tree.kill(cmd.Process);err!=nil { cmd.Process.Kill() }
+		case <-done:
+		}
+	}()
+	err:=cmd.Wait()
+	close(done)
+	<-joined
+	tree.close()
+	if ctx.Err()!=nil { return ctx.Err() }
+	return err
 }

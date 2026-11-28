@@ -12,6 +12,8 @@ type MonitorSample struct {
 	At time.Time `json:"at"`
 	State string `json:"state"`
 	Players *int `json:"players"`
+	Memory *uint64 `json:"memory_bytes,omitempty"`
+	DiskFree *uint64 `json:"disk_free_bytes,omitempty"`
 }
 
 type Monitor struct {
@@ -23,69 +25,66 @@ type Monitor struct {
 	PortStatus string `json:"port_status"`
 	GameStatus GameStatus `json:"game_status"`
 	History []MonitorSample `json:"history"`
+	HistoryError string `json:"history_error,omitempty"`
 	SampledAt time.Time `json:"sampled_at"`
 }
 
-func (a *App) monitorAPI(w http.ResponseWriter, r *http.Request) {
-	if r.Method!="GET" {
-		http.Error(w,"Метод запроса не поддерживается",405)
-		return
-	}
+func (a *App) monitorAPI(w http.ResponseWriter,r *http.Request) {
+	if r.Method!="GET" { http.Error(w,"Метод запроса не поддерживается",405);return }
 	parts:=strings.Split(strings.TrimPrefix(r.URL.Path,"/api/servers/"),"/")
-	if len(parts)!=2 || parts[1]!="monitor" {
-		http.Error(w,"Ресурс не найден",404)
-		return
-	}
+	if len(parts)!=2 || parts[1]!="monitor" { http.Error(w,"Ресурс не найден",404);return }
 	a.mu.Lock()
 	var s Server
-	for _, candidate:=range a.servers {
-		if candidate.ID==parts[0] {
-			s=candidate
-			break
-		}
+	for _,candidate:=range a.servers {
+		if candidate.ID==parts[0] { s=candidate;break }
 	}
 	rt:=a.running[s.ID]
-	m:=Monitor{PortStatus:"not-checked",GameStatus:GameStatus{State:"not-checked"},SampledAt:time.Now().UTC()}
+	a.mu.Unlock()
+	if s.ID=="" { http.Error(w,"Сервер не найден",404);return }
+	reply(w,a.collectMonitor(s,rt))
+}
+
+func (a *App) collectMonitor(s Server,rt *Runtime) Monitor {
+	m:=Monitor{PortStatus:"not-checked",GameStatus:GameStatus{State:"not-checked"},SampledAt:time.Now().UTC(),History:[]MonitorSample{}}
+	if free,err:=diskFree(s.Directory);err==nil { m.DiskFree=&free }
 	if rt!=nil {
 		m.Running,m.PID,m.Uptime=true,rt.cmd.Process.Pid,int64(time.Since(rt.started).Seconds())
-	}
-	a.mu.Unlock()
-	if s.ID=="" {
-		http.Error(w,"Сервер не найден",404)
-		return
-	}
-	if free,err:=diskFree(s.Directory);err==nil {
-		m.DiskFree=&free
-	}
-	if rt!=nil {
-		if mem,err:=processMemory(m.PID);err==nil {
-			m.Memory=&mem
-		}
-		if s.Game=="minecraft" && s.Port>0 {
-			m.GameStatus,m.PortStatus=minecraftStatus(s.Port)
-		}
+		if mem,err:=processMemory(m.PID);err==nil { m.Memory=&mem }
+		if s.Game=="minecraft" && s.Port>0 { m.GameStatus,m.PortStatus=minecraftStatus(s.Port) }
 		if s.Game=="cs2" && s.Port>0 { m.GameStatus=cs2Status(s.Port) }
-		a.mu.Lock()
-		current:=a.running[s.ID]==rt
-		a.mu.Unlock()
-		if !current {
-			m.Running,m.PID,m.Uptime,m.Memory,m.PortStatus=false,0,0,nil,"not-checked"
-			m.GameStatus=GameStatus{State:"not-checked"}
-		}
 	}
 	a.mu.Lock()
-	if a.running[s.ID]==rt {
-		h:=a.monitorHistory[s.ID]
-		if m.Running && (len(h)==0 || time.Since(h[len(h)-1].At)>=3*time.Second) {
-			if len(h)>=20 { h=append([]MonitorSample(nil),h[len(h)-19:]...) }
-			h=append(h,MonitorSample{At:m.SampledAt,State:m.GameStatus.State,Players:m.GameStatus.Players})
-			if a.monitorHistory==nil { a.monitorHistory=make(map[string][]MonitorSample) }
-			a.monitorHistory[s.ID]=h
-		}
-		m.History=append([]MonitorSample{},h...)
+	defer a.mu.Unlock()
+	current:=false
+	for _,candidate:=range a.servers {
+		if candidate.ID==s.ID { current=true;break }
 	}
-	a.mu.Unlock()
-	reply(w,m)
+	if !current || a.running[s.ID]!=rt {
+		m.Running,m.PID,m.Uptime,m.Memory,m.PortStatus=false,0,0,nil,"not-checked"
+		m.GameStatus=GameStatus{State:"not-checked"}
+		return m
+	}
+	a.loadHistory(s.ID)
+	if m.Running && !a.shuttingDown { a.recordSample(s.ID,MonitorSample{At:m.SampledAt,State:m.GameStatus.State,Players:m.GameStatus.Players,Memory:m.Memory,DiskFree:m.DiskFree}) }
+	m.History=append([]MonitorSample{},a.monitorHistory[s.ID]...)
+	m.HistoryError=a.monitorErrors[s.ID]
+	return m
+}
+
+func (a *App) monitorScheduler() {
+	ticker:=time.NewTicker(30*time.Second)
+	defer ticker.Stop()
+	for range ticker.C {
+		a.mu.Lock()
+		if a.shuttingDown { a.mu.Unlock();return }
+		type target struct { server Server; rt *Runtime }
+		targets:=[]target{}
+		for _,s:=range a.servers {
+			if rt:=a.running[s.ID];rt!=nil { targets=append(targets,target{s,rt}) }
+		}
+		a.mu.Unlock()
+		for _,t:=range targets { a.collectMonitor(t.server,t.rt) }
+	}
 }
 
 func localPortStatus(port int) string {

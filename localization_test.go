@@ -30,6 +30,9 @@ func TestRussianInterface(t *testing.T) {
 		"Продолжить",
 		"Последние измерения",
 		"Удалить архив",
+ "Подготовить обновление",
+ "Последние измерения",
+ "Сохранено",
 	} {
 		if !strings.Contains(string(b), phrase) {
 			t.Fatalf("отсутствует текст интерфейса: %s", phrase)
