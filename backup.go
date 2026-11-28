@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"archive/zip"
 	"encoding/json"
 	"errors"
@@ -159,15 +160,21 @@ func (a *App) backupAPI(w http.ResponseWriter, r *http.Request, s Server, action
 			http.Error(w, "Ошибка: "+err.Error(), 500)
 			return
 		}
-		reply(w, map[string]any{"backups":files, "job":a.backups[s.ID], "source":s.BackupDirectory, "next_backup":nextBackup(s, files), "retry_at":retryAt(a.backupRetry[s.ID])})
+		var total int64
+		for _,f:=range files { total+=f.Size }
+		reply(w, map[string]any{"total_bytes":total,"backups":files, "job":a.backups[s.ID], "source":s.BackupDirectory, "next_backup":nextBackup(s, files), "retry_at":retryAt(a.backupRetry[s.ID])})
 		return
 	}
-	if r.Method != "POST" {
+	if r.Method != "POST" && !(action=="backups" && r.Method=="DELETE") {
 		http.Error(w, "Метод запроса не поддерживается", 405)
 		return
 	}
 	if a.shuttingDown || a.busy(s) || a.storageConflict(s) {
 		http.Error(w, "Сначала остановите затронутые серверы и дождитесь завершения операций с файлами", 409)
+		return
+	}
+	if action=="backups" && r.Method=="DELETE" {
+		a.deleteBackup(w,r,s)
 		return
 	}
 	if action == "backups" {
@@ -275,6 +282,17 @@ func measureBackup(source string) (uint64,error) {
 }
 
 func createBackup(source, dest string, progress func(int64,int)) error {
+	return createBackupContext(context.Background(),source,dest,progress)
+}
+
+type cancelledReader struct { ctx context.Context; reader io.Reader }
+func (r cancelledReader) Read(p []byte) (int,error) {
+	if err:=r.ctx.Err();err!=nil { return 0,err }
+	return r.reader.Read(p)
+}
+
+func createBackupContext(ctx context.Context,source,dest string,progress func(int64,int)) error {
+	if err:=ctx.Err();err!=nil { return err }
 	resolved,err := canonicalPath(source)
 	if err != nil { return err }
 	source = resolved
@@ -300,6 +318,7 @@ func createBackup(source, dest string, progress func(int64,int)) error {
 	var bytes int64
 	var files int
 	err = filepath.WalkDir(source, func(path string, d os.DirEntry, walkErr error) error {
+		if ctx.Err()!=nil { return ctx.Err() }
 		if walkErr != nil {
 			return walkErr
 		}
@@ -339,7 +358,7 @@ func createBackup(source, dest string, progress func(int64,int)) error {
 			if err != nil {
 				return err
 			}
-			n, err := io.Copy(w,io.LimitReader(src,info.Size()+1))
+			n, err := io.Copy(w,io.LimitReader(cancelledReader{ctx,src},info.Size()+1))
 			src.Close()
 			if err != nil {
 				return err
@@ -366,6 +385,7 @@ func createBackup(source, dest string, progress func(int64,int)) error {
 	if err := f.Close(); err != nil {
 		return err
 	}
+	if err:=ctx.Err();err!=nil { return err }
 	return os.Rename(dest+".part",dest)
 }
 
@@ -441,4 +461,25 @@ func restoreBackup(source, dest string, progress func(int64,int)) error {
 	}
 	success = true
 	return nil
+}
+
+func (a *App) deleteBackup(w http.ResponseWriter,r *http.Request,s Server) {
+	var req struct { ID string `json:"id"`; Confirm bool `json:"confirm"` }
+	if json.NewDecoder(http.MaxBytesReader(w,r.Body,4096)).Decode(&req)!=nil || !validID(req.ID) || !req.Confirm {
+		http.Error(w,"Подтвердите удаление выбранного архива",400)
+		return
+	}
+	files,err:=a.backupList(s)
+	if err!=nil { http.Error(w,"Ошибка чтения архивов: "+err.Error(),500);return }
+	if len(files)<2 { http.Error(w,"Последнюю резервную копию удалять нельзя",409);return }
+	root,err:=os.OpenRoot(filepath.Join(a.root,"backups",s.ID))
+	if err!=nil { http.Error(w,"Не удалось открыть хранилище архивов",400);return }
+	defer root.Close()
+	name:=req.ID+".zip"
+	if _,exists,err:=regularSize(root,name);err!=nil || !exists {
+		http.Error(w,"Архив не найден или является ссылкой",404)
+		return
+	}
+	if err:=root.Remove(name);err!=nil { http.Error(w,"Не удалось удалить архив: "+err.Error(),500);return }
+	reply(w,map[string]bool{"ok":true})
 }

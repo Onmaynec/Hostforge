@@ -127,6 +127,9 @@ func (a *App) busy(s Server) bool {
 	if a.running[s.ID] != nil || a.restarts[s.ID] != nil {
 		return true
 	}
+	for _,job:=range a.jobs {
+		if job.Kind=="update" && job.ServerID==s.ID && (job.State=="running" || job.State=="cancelling") { return true }
+	}
 	j := a.backups[s.ID]
 	return j != nil && j.State == "running"
 }
@@ -146,6 +149,8 @@ func (a *App) registryAPI(w http.ResponseWriter, r *http.Request) {
 			PID int `json:"pid,omitempty"`
 			Supervision string `json:"supervision,omitempty"`
 			BackupBusy bool `json:"backup_busy"`
+			UpdateBusy bool `json:"update_busy"`
+			CanUpdate bool `json:"can_update"`
 			LastExit string `json:"last_exit,omitempty"`
 		}
 		out := []item{}
@@ -163,6 +168,10 @@ func (a *App) registryAPI(w http.ResponseWriter, r *http.Request) {
 			if job := a.backups[s.ID]; job != nil {
 				it.BackupBusy = job.State == "running"
 			}
+			for _,job:=range a.jobs {
+				if job.Kind=="update" && job.ServerID==s.ID && (job.State=="running" || job.State=="cancelling") { it.UpdateBusy=true;break }
+			}
+			it.CanUpdate=a.managedMinecraft(s)
 			out = append(out, it)
 		}
 		reply(w, out)
@@ -173,6 +182,7 @@ func (a *App) registryAPI(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.ID, s.Version = id(), ""
+		s.PreviousJar,s.PreviousVersion="",""
 		setBackupSchedule(&s, Server{}, time.Now())
 		a.servers = append(a.servers, s)
 		if err := a.save(); err != nil {
@@ -208,8 +218,9 @@ func (a *App) recordAPI(w http.ResponseWriter, r *http.Request, i int) {
 		}
 		s.ID, s.Version = old.ID, old.Version
 		setBackupSchedule(&s, defaults(old), time.Now())
-		if s.Game != old.Game || s.Executable != old.Executable || s.Directory != old.Directory {
-			s.Version = ""
+		s.PreviousJar,s.PreviousVersion=old.PreviousJar,old.PreviousVersion
+		if s.Game != old.Game || (s.Game != "minecraft" && s.Executable != old.Executable) || s.Directory != old.Directory || jarName(s.Args)!=jarName(old.Args) {
+			s.Version,s.PreviousJar,s.PreviousVersion = "","",""
 		}
 		a.servers[i] = s
 		if err := a.save(); err != nil {
@@ -233,5 +244,6 @@ func (a *App) recordAPI(w http.ResponseWriter, r *http.Request, i int) {
 	delete(a.lastExit, old.ID)
 	delete(a.backups, old.ID)
 	delete(a.backupRetry, old.ID)
+	delete(a.monitorHistory,old.ID)
 	reply(w, map[string]bool{"ok": true})
 }

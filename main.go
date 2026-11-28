@@ -28,6 +28,8 @@ type Server struct {
 	Directory          string   `json:"directory"`
 	Port               int      `json:"port,omitempty"`
 	Version            string   `json:"version,omitempty"`
+	PreviousJar string `json:"previous_jar,omitempty"`
+	PreviousVersion string `json:"previous_version,omitempty"`
 	RestartPolicy      string   `json:"restart_policy,omitempty"`
 	RestartLimit       int      `json:"restart_limit,omitempty"`
 	RestartDelay       int      `json:"restart_delay,omitempty"`
@@ -48,6 +50,7 @@ type App struct {
 	restarts map[string]*RestartTask
 	backups  map[string]*BackupJob
 	backupRetry map[string]time.Time
+	monitorHistory map[string][]MonitorSample
 	shuttingDown bool
 }
 
@@ -151,6 +154,8 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			a.processAPI(w, s, parts[1])
+		case "update", "rollback":
+			a.updateAPI(w,r,i,parts[1])
 		case "config":
 			a.configAPI(w, r, s)
 		case "backups", "restore":
@@ -175,6 +180,8 @@ func main() {
 	if err := a.loadRegistry(); err != nil {
 		log.Fatalf("Не удалось загрузить реестр; исходный файл сохранён: %v", err)
 	}
+
+	if err:=a.loadJobs();err!=nil { log.Fatalf("Не удалось загрузить историю установок; исходные файлы сохранены: %v",err) }
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/", a.api)

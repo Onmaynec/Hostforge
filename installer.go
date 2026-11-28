@@ -49,6 +49,11 @@ type InstallJob struct {
 	Error string `json:"error,omitempty"`
 	ServerID string `json:"server_id,omitempty"`
 	Log string `json:"log,omitempty"`
+	Kind string `json:"kind,omitempty"`
+	Resumable bool `json:"resumable,omitempty"`
+	TargetJar string `json:"target_jar,omitempty"`
+	request InstallRequest
+	persist bool
 	cancel context.CancelFunc
 }
 
@@ -285,8 +290,9 @@ func (a *App) installAPI(w http.ResponseWriter, r *http.Request) {
 				http.Error(w, "Ошибка: "+err.Error(), 409)
 				return
 			}
-			if len(a.jobs) >= 30 {
-				a.jobs = make(map[string]*InstallJob)
+			if len(a.jobs) >= maxInstallJobs {
+				http.Error(w, "История заданий заполнена; уберите завершённые записи", 409)
+				return
 			}
 			ident := id()
 			dir := filepath.Join(a.root, "installations", ident)
@@ -295,7 +301,12 @@ func (a *App) installAPI(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			ctx, cancel := context.WithCancel(context.Background())
-			job := &InstallJob{ID: ident, Name: req.Name, Game: req.Game, State: "running", Stage: "Подготовка", Directory: dir, cancel: cancel}
+			job := &InstallJob{ID: ident, Name: req.Name, Game: req.Game, Kind:"install", State: "running", Stage: "Подготовка", Directory: dir, cancel: cancel, request:req, persist:true}
+			if err:=a.saveJob(job);err!=nil {
+				cancel()
+				http.Error(w,"Не удалось сохранить задание: "+err.Error(),500)
+				return
+			}
 			if a.jobs == nil {
 				a.jobs = make(map[string]*InstallJob)
 			}
@@ -307,16 +318,36 @@ func (a *App) installAPI(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	if r.Method == "POST" {
-		parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/api/install/"), "/")
-		if len(parts) == 2 && parts[1] == "cancel" {
-			if job := a.jobs[parts[0]]; job != nil {
-				if job.State == "running" {
-					job.State = "cancelling"
-					job.cancel()
+	parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/api/install/"), "/")
+	if len(parts)>0 {
+		if job:=a.jobs[parts[0]];job!=nil {
+			if r.Method=="DELETE" && len(parts)==1 {
+				if job.State=="running" || job.State=="cancelling" {
+					http.Error(w,"Сначала отмените операцию и дождитесь её завершения",409)
+					return
 				}
-				reply(w, job)
+				if err:=os.Remove(a.jobPath(job.ID));err!=nil && !os.IsNotExist(err) {
+					http.Error(w,"Не удалось убрать запись: "+err.Error(),500)
+					return
+				}
+				delete(a.jobs,job.ID)
+				reply(w,map[string]bool{"ok":true})
 				return
+			}
+			if r.Method=="POST" && len(parts)==2 {
+				switch parts[1] {
+				case "cancel":
+					if job.State=="running" {
+						job.State="cancelling"
+						job.cancel()
+						a.persistJob(job)
+					}
+					reply(w,job)
+					return
+				case "resume":
+					a.resumeInstall(w,job)
+					return
+				}
 			}
 		}
 	}
@@ -341,12 +372,7 @@ func (a *App) runInstall(ctx context.Context, job *InstallJob, req InstallReques
 	defer job.cancel()
 	s := Server{ID: job.ID, Name: req.Name, Game: req.Game, Directory: job.Directory, Port: req.Port}
 	err := ctx.Err()
-	if err == nil {
-		err = os.MkdirAll(filepath.Dir(job.Directory), 0700)
-	}
-	if err == nil {
-		err = os.Mkdir(job.Directory, 0700)
-	}
+	if err==nil { err=ensureInstallDir(a.root,job.Directory) }
 	if err == nil {
 		switch req.Game {
 		case "minecraft":
@@ -357,22 +383,27 @@ func (a *App) runInstall(ctx context.Context, job *InstallJob, req InstallReques
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if ctx.Err() != nil {
-		job.State, job.Stage = "cancelled", "Отменено"
+	if ctx.Err()!=nil {
+		job.State,job.Stage,job.Resumable="cancelled","Отменено",job.Game=="minecraft"
+		a.persistJob(job)
 		return
 	}
-	if err == nil {
-		a.servers = append(a.servers, s)
-		err = a.save()
-		if err != nil {
-			a.servers = a.servers[:len(a.servers)-1]
+	if err==nil {
+		for _, existing:=range a.servers {
+			if existing.ID==s.ID { err=errors.New("Запись сервера уже существует");break }
 		}
 	}
-	if err != nil {
-		job.State, job.Error = "failed", "Ошибка установки: "+err.Error()
-		return
+	if err==nil {
+		a.servers=append(a.servers,s)
+		err=a.save()
+		if err!=nil { a.servers=a.servers[:len(a.servers)-1] }
 	}
-	job.State, job.Stage, job.ServerID = "complete", "Готов к запуску", s.ID
+	if err!=nil {
+		job.State,job.Error,job.Resumable="failed","Ошибка установки: "+err.Error(),job.Game=="minecraft"
+	} else {
+		job.State,job.Stage,job.ServerID,job.Resumable="complete","Готов к запуску",s.ID,false
+	}
+	a.persistJob(job)
 }
 
 func toolPath(path, fallback string) (string, error) {
@@ -408,15 +439,14 @@ func javaMajor(output string) int {
 	return major
 }
 
-func (a *App) installMinecraft(ctx context.Context, job *InstallJob, req InstallRequest, s *Server) error {
-	a.stage(job, "Получение сведений о версии Minecraft")
+func minecraftDetails(ctx context.Context,wanted string) (string,versionDetails,error) {
 	metaCtx, metaCancel := context.WithTimeout(ctx, 30*time.Second)
 	defer metaCancel()
 	var manifest versionManifest
 	if err := metadata(metaCtx, manifestURL, "", &manifest); err != nil {
-		return err
+		return "",versionDetails{},err
 	}
-	version := req.Version
+	version := wanted
 	if version == "latest" {
 		version = manifest.Latest.Release
 	}
@@ -427,45 +457,99 @@ func (a *App) installMinecraft(ctx context.Context, job *InstallJob, req Install
 			break
 		}
 	}
-	if selected.ID == "" || len(selected.SHA1) != 40 {
-		return errors.New("Версия не найдена или отсутствует контрольная сумма метаданных")
+	if selected.ID == "" || !validSHA1(selected.SHA1) {
+		return "",versionDetails{},errors.New("Версия не найдена или отсутствует контрольная сумма метаданных")
 	}
 	var details versionDetails
 	if err := metadata(metaCtx, selected.URL, selected.SHA1, &details); err != nil {
-		return err
+		return "",versionDetails{},err
 	}
 	item := details.Downloads.Server
-	if item.Size <= 0 || len(item.SHA1) != 40 {
-		return errors.New("Для этой версии нет проверяемой загрузки сервера")
+	if item.Size <= 0 || item.Size > maxJarSize || !validSHA1(item.SHA1) {
+		return "",versionDetails{},errors.New("Для этой версии нет проверяемой загрузки сервера")
 	}
-	a.stage(job, "Проверка Java")
-	java, err := toolPath(req.Tool, "java")
+	return version,details,nil
+}
+
+func checkJava(ctx context.Context,tool,version string,details versionDetails) (string,error) {
+	java, err := toolPath(tool, "java")
 	if err != nil {
-		return errors.New("Java не найдена; установите Java или укажите её исполняемый файл")
+		return "",errors.New("Java не найдена; установите Java или укажите её исполняемый файл")
 	}
 	validation, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	output, err := exec.CommandContext(validation, java, "-version").CombinedOutput()
 	major := javaMajor(string(output))
 	if err != nil || major == 0 {
-		return errors.New("Не удалось определить версию Java")
+		return "",errors.New("Не удалось определить версию Java")
 	}
 	if required := details.JavaVersion.MajorVersion; required > 0 && major != required {
-		return fmt.Errorf("Minecraft %s требует Java %d; обнаружена Java %d", version, required, major)
+		return "",fmt.Errorf("Minecraft %s требует Java %d; обнаружена Java %d", version, required, major)
 	}
-	a.stage(job, "Загрузка и проверка server.jar")
-	if err := download(ctx, installClient, item, filepath.Join(s.Directory, "server.jar"), maxJarSize, a.progress(job)); err != nil {
-		return err
-	}
-	if err := os.WriteFile(filepath.Join(s.Directory, "eula.txt"), []byte("eula=true\n"), 0600); err != nil {
-		return err
-	}
-	if err := os.WriteFile(filepath.Join(s.Directory, "server.properties"), []byte(fmt.Sprintf("server-port=%d\n", req.Port)), 0600); err != nil {
-		return err
-	}
-	s.Executable, s.Version = java, version
-	s.Args = []string{fmt.Sprintf("-Xmx%dM", req.Memory), "-jar", "server.jar", "nogui"}
+	return java,nil
+}
+
+func (a *App) pinVersion(job *InstallJob, version string) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	job.request.Version=version
+	return a.saveJob(job)
+}
+
+func (a *App) installMinecraft(ctx context.Context, job *InstallJob, req InstallRequest, s *Server) error {
+	a.stage(job,"Получение сведений о версии Minecraft")
+	version,details,err:=minecraftDetails(ctx,req.Version)
+	if err!=nil { return err }
+	if err:=a.pinVersion(job,version);err!=nil { return err }
+	a.stage(job,"Проверка Java")
+	java,err:=checkJava(ctx,req.Tool,version,details)
+	if err!=nil { return err }
+	a.stage(job,"Загрузка и проверка server.jar")
+	if err:=resumableDownload(ctx,installClient,details.Downloads.Server,filepath.Join(s.Directory,"server.jar"),a.progress(job));err!=nil { return err }
+	if err:=createInitialFile(s.Directory,"eula.txt","eula=true\n");err!=nil { return err }
+	if err:=createInitialFile(s.Directory,"server.properties",fmt.Sprintf("server-port=%d\n",req.Port));err!=nil { return err }
+	s.Executable,s.Version=java,version
+	s.Args=[]string{fmt.Sprintf("-Xmx%dM",req.Memory),"-jar","server.jar","nogui"}
 	return nil
+}
+
+func (a *App) resumeInstall(w http.ResponseWriter,j *InstallJob) {
+	if a.shuttingDown || !j.Resumable || j.Kind!="install" || j.Game!="minecraft" || j.State=="running" || j.State=="cancelling" || j.State=="complete" {
+		http.Error(w,"Продолжение этого задания недоступно",409)
+		return
+	}
+	for _,s:=range a.servers {
+		if s.ID==j.ID {
+			http.Error(w,"Сервер уже зарегистрирован",409)
+			return
+		}
+	}
+	if a.activeInstall() || a.launchConflict(Server{ID:j.ID,Directory:j.Directory,BackupDirectory:j.Directory}) {
+		http.Error(w,"Другая операция использует папку или установщик",409)
+		return
+	}
+	if err:=checkPort(j.Game,j.request.Port);err!=nil {
+		http.Error(w,"Ошибка: "+err.Error(),409)
+		return
+	}
+	ctx,cancel:=context.WithCancel(context.Background())
+	previous:=*j
+	j.State,j.Stage,j.Error,j.Resumable,j.cancel="running","Продолжение загрузки","",false,cancel
+	if err:=a.saveJob(j);err!=nil {
+		cancel()
+		*j=previous
+		http.Error(w,"Не удалось сохранить задание: "+err.Error(),500)
+		return
+	}
+	go a.runInstall(ctx,j,j.request)
+	reply(w,j)
+}
+
+func (a *App) activeInstall() bool {
+	for _, j:=range a.jobs {
+		if j.State=="running" || j.State=="cancelling" { return true }
+	}
+	return false
 }
 
 func extractSteamCMD(archive, directory string) (string, error) {

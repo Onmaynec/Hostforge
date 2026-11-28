@@ -47,7 +47,7 @@ small.note{color:#747474;font-size:11px}details[open] summary{margin-bottom:20px
 </head>
 <body>
 <div class="shell">
-<aside><div class="logo"><span>H</span>HOSTFORGE</div><div class="nav">Управление серверами</div><div class="side-links"><a href="#servers-panel">Серверы</a><a href="#install-panel">Установка</a><a href="#console-panel">Консоль</a></div><div class="foot">ЛОКАЛЬНЫЙ УЗЕЛ<br>127.0.0.1:8788<br>ВЕРСИЯ 0.4.0</div></aside>
+<aside><div class="logo"><span>H</span>HOSTFORGE</div><div class="nav">Управление серверами</div><div class="side-links"><a href="#servers-panel">Серверы</a><a href="#install-panel">Установка</a><a href="#console-panel">Консоль</a></div><div class="foot">ЛОКАЛЬНЫЙ УЗЕЛ<br>127.0.0.1:8788<br>ВЕРСИЯ 0.5.0</div></aside>
 <main>
 <div class="kicker">Инфраструктура / Обзор</div>
 <h1>Управление серверами</h1>
@@ -95,7 +95,7 @@ small.note{color:#747474;font-size:11px}details[open] summary{margin-bottom:20px
 <dialog id="manager" aria-labelledby="manage-title">
 <div class="dialog-head"><div><div class="kicker">Сервер / Рабочее пространство</div><h2 id="manage-title">Настройки сервера</h2></div><button id="close-manager" type="button">Закрыть</button></div>
 <p id="manage-state" class="help"></p>
-<nav class="workspace-nav" aria-label="Разделы рабочего пространства"><a href="#monitor-section">Мониторинг</a><a href="#settings-section">Запуск</a><a id="config-link" href="#config-section">Конфигурация</a><a href="#backup-section">Копии</a></nav>
+<nav class="workspace-nav" aria-label="Разделы рабочего пространства"><a href="#monitor-section">Мониторинг</a><a href="#settings-section">Запуск</a><a id="config-link" href="#config-section">Конфигурация</a><a id="update-link" href="#update-section" hidden>Обновление</a><a href="#backup-section">Копии</a></nav>
 <section class="dialog-section" id="monitor-section">
 <div class="panel-head"><h3>Мониторинг</h3><span class="badge" id="monitor-time">Ожидание данных</span></div>
 <div class="workspace-metrics">
@@ -103,7 +103,9 @@ small.note{color:#747474;font-size:11px}details[open] summary{margin-bottom:20px
 <div class="metric"><small>Память основного процесса</small><b id="monitor-memory">—</b></div>
 <div class="metric"><small>Свободно на диске игры</small><b id="monitor-disk">—</b></div>
 <div class="metric"><small>Локальный TCP-порт</small><b id="monitor-port">—</b></div>
-</div><p class="help">Доступность TCP Minecraft не подтверждает, что игра готова принимать игроков. Для CS2 и пользовательских процессов проверка порта не выполняется.</p>
+<div class="metric"><small>Ответ игры</small><b id="monitor-game">—</b></div>
+<div class="metric"><small>Игроки (по ответу игры)</small><b id="monitor-players">—</b></div>
+</div><p id="monitor-details" class="help"></p><details id="monitor-history"><summary>Последние измерения</summary><div id="monitor-history-list" class="help"></div></details><p class="help">Проверяется локальный адрес и заданный порт. Ответ Minecraft или CS2 не гарантирует возможность подключения игроков и не подтверждает принадлежность порта процессу.</p>
 </section>
 <div class="dialog-section" id="settings-section">
 <h3>Параметры запуска</h3>
@@ -139,9 +141,16 @@ small.note{color:#747474;font-size:11px}details[open] summary{margin-bottom:20px
 <p class="help">Перед редактированием важных настроек создайте резервную копию. Проверяются только некоторые простые параметры Minecraft; команды CS2 и полный синтаксис игры не проверяются.</p>
 </div>
 </section>
+<section class="dialog-section" id="update-section" hidden>
+<div class="panel-head"><h3>Обновление Minecraft</h3><span class="badge" id="update-current"></span></div>
+<p class="help">Hostforge создаст ZIP-копию всей рабочей папки, проверит Java и загрузит отдельный JAR. Мир и файлы конфигурации не заменяются. Новая версия игры может изменить мир при запуске.</p>
+<div class="action-line"><label style="flex:1;min-width:160px">Версия<select id="update-version"><option value="latest">Последняя стабильная</option></select></label><button id="update-versions" type="button">Загрузить список версий</button></div>
+<div class="action-line" style="margin-top:12px"><button class="primary" type="button" id="update-server">Обновить сервер</button><button type="button" id="rollback-server" hidden>Вернуть предыдущий JAR</button></div>
+<p class="help" id="update-previous"></p>
+</section>
 <div class="dialog-section" id="backup-section">
 <div class="panel-head"><h3>Резервные копии остановленного сервера</h3><button class="primary" type="button" id="create-backup">Создать копию</button></div>
-<p class="help" id="backup-source"></p><p class="help" id="backup-next"></p>
+<p class="help" id="backup-source"></p><p class="help" id="backup-total"></p><p class="help" id="backup-next"></p>
 <p class="help">Сначала остановите сервер. ZIP-архивы могут занимать много места. Восстановление создаёт отдельную папку и не перезаписывает исходные файлы.</p>
 <div id="backup-job"></div><div id="backup-list"></div>
 </div>
@@ -150,10 +159,10 @@ small.note{color:#747474;font-size:11px}details[open] summary{margin-bottom:20px
 <script>
 const token='TOKEN_PLACEHOLDER';
 let selected=null,refreshing=false,serverSnapshot='',jobSnapshot='',managed=null,backupSnapshot='',currentServers=[];
-let configDoc=null,configBaseline='',configLoading=false,configSaving=false,managerEpoch=0;
+let configDoc=null,configBaseline='',configLoading=false,configSaving=false,managerEpoch=0,managerVersion='',managerArgs='';
 const $=id=>document.getElementById(id);
 const gameNames={minecraft:'Minecraft Java',cs2:'Counter-Strike 2',custom:'Пользовательский процесс'};
-const stateNames={running:'Выполняется',cancelling:'Отмена…',cancelled:'Отменено',failed:'Ошибка',complete:'Завершено'};
+const stateNames={running:'Выполняется',cancelling:'Отмена…',cancelled:'Отменено',failed:'Ошибка',complete:'Завершено',interrupted:'Прервано'};
 const kindNames={backup:'Создание копии',restore:'Восстановление'};
 const nameOf=(names,key)=>names[key]||'Неизвестно';
 const mib=bytes=>(bytes/1048576).toLocaleString('ru-RU',{minimumFractionDigits:1,maximumFractionDigits:1});
@@ -184,9 +193,9 @@ function renderServers(list){
   if(s.pid)title.append(el('small','PID '+s.pid+' · '+(s.supervision||'основной процесс')));
   if(s.restart_attempt)title.append(el('small','Попытка '+s.restart_attempt+' / '+s.restart_limit));
   const game=el('small',nameOf(gameNames,s.game)+(s.version?' / '+s.version:''),'game');
-  const status=el('span',s.stop_overdue?'Остановка затянулась':s.stopping?'Остановка…':s.restarting?'Ожидает перезапуска':s.backup_busy?'Операция с файлами':s.running?'● Работает':'○ Остановлен','badge'+(s.running?' live':''));
+  const status=el('span',s.stop_overdue?'Остановка затянулась':s.stopping?'Остановка…':s.restarting?'Ожидает перезапуска':s.update_busy?'Обновление':s.backup_busy?'Операция с файлами':s.running?'● Работает':'○ Остановлен','badge'+(s.running?' live':''));
   const actions=el('div',undefined,'actions');
-  if(!s.running&&!s.restarting&&!s.backup_busy)actions.append(action('Запустить',async()=>{await api('servers/'+s.id+'/start','POST');await refresh();}));
+  if(!busy(s))actions.append(action('Запустить',async()=>{await api('servers/'+s.id+'/start','POST');await refresh();}));
   if(s.restarting)actions.append(action('Отменить перезапуск',async()=>{await api('servers/'+s.id+'/stop','POST');await refresh();}));
   if(s.running){
    if(s.game!=='custom'&&!s.stopping)actions.append(action('Остановить',async()=>{await api('servers/'+s.id+'/stop','POST');await refresh();}));
@@ -208,8 +217,10 @@ function renderJobs(jobs){
  $('jobs').replaceChildren();
  for(const j of jobs){
   const card=el('div',undefined,'job');
-  const head=el('div',undefined,'job-head');head.append(el('strong',j.name+' / '+nameOf(gameNames,j.game)),el('span',nameOf(stateNames,j.state),'badge'));
+  const head=el('div',undefined,'job-head');head.append(el('strong',j.name+' / '+nameOf(gameNames,j.game)+(j.kind==='update'?' / обновление':'')),el('span',nameOf(stateNames,j.state),'badge'));
   if(j.state==='running')head.append(action('Отменить',async()=>{await api('install/'+j.id+'/cancel','POST');await refresh();}));
+  if(j.resumable&&!active)head.append(action('Продолжить',async()=>{if(confirm('Продолжить прежнюю установку Minecraft в той же папке?')){await api('install/'+j.id+'/resume','POST');await refresh();}}));
+  if(j.state!=='running'&&j.state!=='cancelling')head.append(action('Убрать из истории',async()=>{if(confirm('Убрать запись задания? Игровые файлы и частичные загрузки останутся на диске.')){await api('install/'+j.id,'DELETE');await refresh();}}));
   card.append(head,el('p',j.stage),el('p',j.directory));
   if(j.state==='running'||j.state==='cancelling'){
    const progress=el('progress');progress.setAttribute('aria-label','Ход установки');
@@ -217,7 +228,7 @@ function renderJobs(jobs){
    else card.append(progress);
   }
   if(j.error)card.append(el('p',j.error));
-  if(j.state==='failed'||j.state==='cancelled')card.append(el('p','В папке установки могли остаться файлы. Устраните указанную ошибку и запустите новую установку.'));
+  if(['failed','cancelled','interrupted'].includes(j.state))card.append(el('p',j.resumable?'Устраните причину ошибки и нажмите «Продолжить». Проверенные данные будут использованы повторно.':j.kind==='update'?'Версия запуска не меняется до успешного завершения. Повторите обновление из рабочего пространства.':'В папке установки могли остаться файлы. Устраните ошибку и запустите новую установку.'));
   if(j.log){const det=el('details');det.dataset.job=j.id;det.open=opened.has(j.id);det.append(el('summary','Вывод SteamCMD'),el('pre',j.log));card.append(det);}
   $('jobs').append(card);
  }
@@ -247,9 +258,9 @@ async function refreshLogs(){
  if($('logs').textContent!==data.log)$('logs').textContent=data.log;
 }
 $('logarchive').onchange=()=>run(refreshLogs);
-function busy(s){return s.running||s.restarting||s.backup_busy;}
+function busy(s){return s.running||s.restarting||s.backup_busy||s.update_busy;}
 async function openManager(s){
- managed=s.id;backupSnapshot='';managerEpoch++;configDoc=null;configBaseline='';configLoading=false;configSaving=false;
+ managed=s.id;backupSnapshot='';managerEpoch++;managerVersion=s.version||'';managerArgs=JSON.stringify(s.args||[]);$('update-version').replaceChildren(new Option('Последняя стабильная','latest'));configDoc=null;configBaseline='';configLoading=false;configSaving=false;
  $('manage-title').textContent=s.name;
  $('manager-error').textContent='';
  $('backup-job').replaceChildren();$('backup-list').replaceChildren();
@@ -260,8 +271,8 @@ async function openManager(s){
  $('config-link').hidden=s.game==='custom';$('config-confirm-label').hidden=s.game!=='minecraft';
  $('config-text').value='';$('config-path').textContent='';$('config-status').textContent='';$('config-confirm').checked=false;
  $('config-warnings').hidden=true;
- for(const key of ['monitor-uptime','monitor-memory','monitor-disk','monitor-port'])$(key).textContent='—';
- $('monitor-time').textContent='Ожидание данных';
+ for(const key of ['monitor-uptime','monitor-memory','monitor-disk','monitor-port','monitor-game','monitor-players'])$(key).textContent='—';
+ $('monitor-time').textContent='Ожидание данных';$('monitor-details').textContent='';
  updateConfigControls();
  $('manager').showModal();
  $('manager').scrollTop=0;
@@ -326,18 +337,32 @@ async function refreshMonitor(ident,epoch){
   $('monitor-memory').textContent=m.memory_bytes==null?'—':mib(m.memory_bytes)+' МиБ';
   $('monitor-disk').textContent=m.disk_free_bytes==null?'—':gib(m.disk_free_bytes);
   $('monitor-port').textContent=({reachable:'Отвечает',unreachable:'Не отвечает','not-checked':'Не проверяется'})[m.port_status]||'—';
- }catch(error){if(epoch===managerEpoch){$('monitor-time').textContent='Нет данных';for(const key of ['monitor-uptime','monitor-memory','monitor-disk','monitor-port'])$(key).textContent='—';}}
+  const g=m.game_status||{};
+  $('monitor-game').textContent=({responding:'Есть ответ','no-response':'Нет ответа','invalid-response':'Неизвестный ответ','not-checked':'Не проверяется'})[g.state]||'—';
+  $('monitor-players').textContent=g.players==null?'—':g.players+' / '+g.max_players;
+  $('monitor-history-list').replaceChildren(...(m.history||[]).slice().reverse().map(h=>el('p',new Date(h.at).toLocaleTimeString('ru-RU')+' · '+(({responding:'Есть ответ','no-response':'Нет ответа','invalid-response':'Неизвестный ответ','not-checked':'Не проверяется'})[h.state]||'—')+(h.players==null?'':' · игроков: '+h.players))));
+  $('monitor-details').textContent=[g.version?'Версия ответа: '+g.version:'',g.map?'Карта: '+g.map:''].filter(Boolean).join(' · ');
+ }catch(error){if(epoch===managerEpoch){$('monitor-time').textContent='Нет данных';$('monitor-details').textContent='';for(const key of ['monitor-uptime','monitor-memory','monitor-disk','monitor-port','monitor-game','monitor-players'])$(key).textContent='—';}}
 }
 async function refreshManager(){
  const ident=managed,epoch=managerEpoch,s=currentServers.find(x=>x.id===ident);
  if(!s||!ident)return;
+ if(managerVersion!==(s.version||'')||managerArgs!==JSON.stringify(s.args||[])){
+  managerVersion=s.version||'';managerArgs=JSON.stringify(s.args||[]);
+  $('edit-form').elements.args.value=(s.args||[]).join('\n');
+ }
+ $('update-section').hidden=!s.can_update;$('update-link').hidden=!s.can_update;
+ $('update-current').textContent=s.version||'';
+ $('update-previous').textContent=s.previous_version?'Предыдущий JAR: '+s.previous_version+' · откат не восстанавливает мир.':'Предыдущего JAR пока нет.';
+ $('rollback-server').hidden=!s.previous_version;
+ $('update-server').disabled=busy(s);$('rollback-server').disabled=busy(s);
  $('edit-fields').disabled=busy(s);
  $('create-backup').disabled=busy(s);
  $('manage-state').textContent=busy(s)?'Остановите сервер и дождитесь завершения операций с файлами перед изменением настроек.':'Сервер остановлен — доступны настройки запуска и операции с файлами.';
  updateConfigControls();
  const [data]=await Promise.all([api('servers/'+ident+'/backups'),refreshMonitor(ident,epoch)]);
  if(epoch!==managerEpoch)return;
- $('backup-source').textContent='Папка для резервного копирования: '+data.source;
+ $('backup-source').textContent='Папка для резервного копирования: '+data.source;$('backup-total').textContent='Архивов: '+data.backups.length+' · '+gib(data.total_bytes??data.backups.reduce((sum,b)=>sum+b.size,0));
  const due=data.next_backup?new Date(data.next_backup):null;
  $('backup-next').textContent=!due?'Расписание отключено.':(due<=new Date()?'Срок копирования наступил. Ожидается остановка серверов и завершение операций.':'Следующая копия: '+due.toLocaleString('ru-RU'))+(data.retry_at?' · повторная попытка после '+new Date(data.retry_at).toLocaleString('ru-RU'):'');
  const shot=JSON.stringify([data,busy(s)]);
@@ -357,9 +382,29 @@ async function refreshManager(){
   const line=el('div',undefined,'backup-item'),desc=el('div');
   desc.append(el('strong',new Date(b.created).toLocaleString('ru-RU')+' · '+mib(b.size)+' МиБ'),el('small',b.path));
   const button=action('Восстановить копию',async()=>{if(confirm('Распаковать архив в новую папку? Исходные файлы не изменятся.')){await api('servers/'+ident+'/restore','POST',{id:b.id});await refresh();}});
-  button.disabled=busy(s)||(data.job&&data.job.state==='running');line.append(desc,button);$('backup-list').append(line);
+  button.disabled=busy(s)||(data.job&&data.job.state==='running');
+  const remove=action('Удалить архив',async()=>{if(confirm('Безвозвратно удалить этот ZIP-архив?')){await api('servers/'+ident+'/backups','DELETE',{id:b.id,confirm:true});await refresh();}});
+  remove.disabled=button.disabled||data.backups.length<2;
+  const actions=el('div',undefined,'action-line');actions.append(button,remove);line.append(desc,actions);$('backup-list').append(line);
  }
 }
+$('update-versions').onclick=()=>run(async()=>{
+ const epoch=managerEpoch;const button=$('update-versions');button.disabled=true;
+ try{const data=await api('minecraft/versions');if(epoch===managerEpoch)$('update-version').replaceChildren(new Option('Последняя стабильная','latest'),...data.versions.map(v=>new Option(v,v)));}
+ finally{button.disabled=false;}
+});
+$('update-server').onclick=()=>run(async()=>{
+ if(configDirty()||configSaving){$('manager-error').textContent='Сначала сохраните или загрузите заново игровую конфигурацию.';return;}
+ const ident=managed;
+ if(!confirm('Создать полную ZIP-копию и переключить JAR после проверки? Новая версия может изменить мир при запуске.'))return;
+ await api('servers/'+ident+'/update','POST',{version:$('update-version').value,consent:true});
+ $('manager').close();await refresh();$('install-panel').scrollIntoView({block:'start'});
+});
+$('rollback-server').onclick=()=>run(async()=>{
+ if(configDirty()||configSaving){$('manager-error').textContent='Сначала сохраните или загрузите заново игровую конфигурацию.';return;}
+ if(!confirm('Вернуть предыдущий JAR? Мир и настройки не откатываются; сохраните мир отдельно, иначе старая версия может его повредить.'))return;
+ await api('servers/'+managed+'/rollback','POST',{consent:true});$('manager').close();await refresh();
+});
 $('edit-form').onsubmit=event=>{
  event.preventDefault();if(configDirty()||configSaving||configLoading){$('manager-error').textContent='Сохраните или загрузите заново игровую конфигурацию перед изменением параметров запуска.';return;}const ident=managed,data=Object.fromEntries(new FormData(event.target));
  data.args=data.args.split(/\r?\n/).filter(Boolean);
