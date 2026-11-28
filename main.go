@@ -1,17 +1,18 @@
 package main
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"io"
 	"log"
 	"net"
 	"net/http"
 	"os"
-	"os/exec"
+	"os/signal"
+	"syscall"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -19,21 +20,19 @@ import (
 )
 
 type Server struct {
-	ID         string   `json:"id"`
-	Name       string   `json:"name"`
-	Game       string   `json:"game"`
-	Executable string   `json:"executable"`
-	Args       []string `json:"args"`
-	Directory  string   `json:"directory"`
-	Port       int      `json:"port,omitempty"`
-	Version    string   `json:"version,omitempty"`
-}
-
-type Runtime struct {
-	cmd      *exec.Cmd
-	output   *os.File
-	stdin    io.WriteCloser
-	stopping bool
+	ID                 string   `json:"id"`
+	Name               string   `json:"name"`
+	Game               string   `json:"game"`
+	Executable         string   `json:"executable"`
+	Args               []string `json:"args"`
+	Directory          string   `json:"directory"`
+	Port               int      `json:"port,omitempty"`
+	Version            string   `json:"version,omitempty"`
+	RestartPolicy      string   `json:"restart_policy,omitempty"`
+	RestartLimit       int      `json:"restart_limit,omitempty"`
+	RestartDelay       int      `json:"restart_delay,omitempty"`
+	StopTimeout        int      `json:"stop_timeout,omitempty"`
+	BackupDirectory    string   `json:"backup_directory,omitempty"`
 }
 
 type App struct {
@@ -44,6 +43,9 @@ type App struct {
 	token    string
 	jobs     map[string]*InstallJob
 	lastExit map[string]string
+	restarts map[string]*RestartTask
+	backups  map[string]*BackupJob
+	shuttingDown bool
 }
 
 func id() string {
@@ -60,10 +62,24 @@ func (a *App) save() error {
 		return e
 	}
 	p := filepath.Join(a.root, "servers.json")
-	if e = os.WriteFile(p+".tmp", b, 0600); e != nil {
+	if len(b) > 16<<20 {
+		return fmt.Errorf("registry exceeds 16 MiB")
+	}
+	f, e := os.CreateTemp(a.root, ".registry-*")
+	if e != nil {
 		return e
 	}
-	return os.Rename(p+".tmp", p)
+	defer os.Remove(f.Name())
+	if _, e = f.Write(b); e == nil {
+		e = f.Sync()
+	}
+	if closeErr := f.Close(); e == nil {
+		e = closeErr
+	}
+	if e != nil {
+		return e
+	}
+	return os.Rename(f.Name(), p)
 }
 
 func reply(w http.ResponseWriter, v any) {
@@ -72,12 +88,19 @@ func reply(w http.ResponseWriter, v any) {
 }
 
 func (a *App) api(w http.ResponseWriter, r *http.Request) {
-	if subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Hostforge-Token")), []byte(a.token)) != 1 {
+	if a.token == "" || subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Hostforge-Token")), []byte(a.token)) != 1 {
 		http.Error(w, "Unauthorized", 403)
 		return
 	}
 	if r.Method != "GET" && r.Header.Get("Origin") != "http://127.0.0.1:8788" {
 		http.Error(w, "Invalid origin", http.StatusForbidden)
+		return
+	}
+	a.mu.Lock()
+	closing := a.shuttingDown
+	a.mu.Unlock()
+	if closing && r.Method != "GET" && !strings.HasSuffix(r.URL.Path, "/stop") && !strings.HasSuffix(r.URL.Path, "/force-stop") && !strings.HasSuffix(r.URL.Path, "/cancel") {
+		http.Error(w, "Hostforge is shutting down", 409)
 		return
 	}
 	if r.URL.Path == "/api/install" || strings.HasPrefix(r.URL.Path, "/api/install/") || r.URL.Path == "/api/minecraft/versions" {
@@ -88,165 +111,44 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) {
 	defer a.mu.Unlock()
 
 	if r.URL.Path == "/api/servers" {
-		switch r.Method {
-		case "GET":
-			type item struct {
-				Server
-				Running bool `json:"running"`
-				Stopping bool `json:"stopping"`
-				LastExit string `json:"last_exit,omitempty"`
-			}
-			out := []item{}
-			for _, s := range a.servers {
-				rt := a.running[s.ID]
-				out = append(out, item{s, rt != nil, rt != nil && rt.stopping, a.lastExit[s.ID]})
-			}
-			reply(w, out)
-		case "POST":
-			var s Server
-			if json.NewDecoder(http.MaxBytesReader(w, r.Body, 65536)).Decode(&s) != nil || strings.TrimSpace(s.Name) == "" || len(s.Name) > 128 || !filepath.IsAbs(s.Executable) || !filepath.IsAbs(s.Directory) || len(s.Args) > 128 || s.Port < 0 || s.Port > 65535 || (s.Game != "minecraft" && s.Game != "cs2" && s.Game != "custom") {
-				http.Error(w, "Invalid server: absolute executable and directory required", 400)
-				return
-			}
-			if st, err := os.Stat(s.Directory); err != nil || !st.IsDir() {
-				http.Error(w, "Working directory does not exist", 400)
-				return
-			}
-			if st, err := os.Stat(s.Executable); err != nil || st.IsDir() {
-				http.Error(w, "Executable does not exist", 400)
-				return
-			}
-			s.ID = id()
-			s.Version = ""
-			a.servers = append(a.servers, s)
-			if e := a.save(); e != nil {
-				a.servers = a.servers[:len(a.servers)-1]
-				http.Error(w, e.Error(), 500)
-				return
-			}
-			reply(w, s)
-		default:
-			http.Error(w, "Method not allowed", 405)
-		}
+		a.registryAPI(w, r)
 		return
 	}
-
-	parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/api/servers/"), "/")
-	if len(parts) != 2 {
+	if !strings.HasPrefix(r.URL.Path, "/api/servers/") {
 		http.NotFound(w, r)
 		return
 	}
-	for _, s := range a.servers {
+	parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/api/servers/"), "/")
+	for i, s := range a.servers {
 		if s.ID != parts[0] {
 			continue
 		}
-		p := filepath.Join(a.root, s.ID+".log")
+		if len(parts) == 1 {
+			a.recordAPI(w, r, i)
+			return
+		}
+		if len(parts) != 2 {
+			break
+		}
 		switch parts[1] {
 		case "logs":
 			if r.Method != "GET" {
 				http.Error(w, "Method not allowed", 405)
 				return
 			}
-			f, e := os.Open(p)
-			if e != nil {
-				reply(w, map[string]string{"log": ""})
-				return
-			}
-			defer f.Close()
-			st, e := f.Stat()
-			if e == nil && st.Size() > 65536 {
-				f.Seek(-65536, io.SeekEnd)
-			}
-			b, _ := io.ReadAll(io.LimitReader(f, 65536))
-			reply(w, map[string]string{"log": string(b)})
-			return
-		case "start":
+			a.logAPI(w, r, s)
+		case "start", "stop", "force-stop":
 			if r.Method != "POST" {
 				http.Error(w, "Method not allowed", 405)
 				return
 			}
-			if a.running[s.ID] != nil {
-				http.Error(w, "Already running", 409)
-				return
-			}
-			if e := checkPort(s.Game, s.Port); e != nil {
-				http.Error(w, e.Error(), 409)
-				return
-			}
-			f, e := os.OpenFile(p, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
-			if e != nil {
-				http.Error(w, e.Error(), 500)
-				return
-			}
-			cmd := exec.Command(s.Executable, s.Args...)
-			cmd.Dir = s.Directory
-			cmd.Stdout = f
-			cmd.Stderr = f
-			stdin, e := cmd.StdinPipe()
-			if e != nil {
-				f.Close()
-				http.Error(w, e.Error(), 500)
-				return
-			}
-			if e = cmd.Start(); e != nil {
-				stdin.Close()
-				f.Close()
-				http.Error(w, e.Error(), 500)
-				return
-			}
-			rt := &Runtime{cmd: cmd, output: f, stdin: stdin}
-			a.running[s.ID] = rt
-			go func(serverID string) {
-				err := cmd.Wait()
-				f.Close()
-				a.mu.Lock()
-				delete(a.running, serverID)
-				if a.lastExit == nil {
-					a.lastExit = make(map[string]string)
-				}
-				if err != nil {
-					a.lastExit[serverID] = err.Error()
-				} else {
-					a.lastExit[serverID] = "Exited normally"
-				}
-				a.mu.Unlock()
-			}(s.ID)
-			delete(a.lastExit, s.ID)
-			reply(w, map[string]bool{"ok": true})
-			return
-		case "stop", "force-stop":
-			if r.Method != "POST" {
-				http.Error(w, "Method not allowed", 405)
-				return
-			}
-			if rt := a.running[s.ID]; rt != nil {
-				if parts[1] == "stop" {
-					command := ""
-					switch s.Game {
-					case "minecraft":
-						command = "stop"
-					case "cs2":
-						command = "quit"
-					}
-					if command == "" {
-						http.Error(w, "No graceful stop command for this game; use force stop", 400)
-						return
-					}
-					if !rt.stopping {
-						if _, e := io.WriteString(rt.stdin, command+"\n"); e != nil {
-							http.Error(w, e.Error(), 409)
-							return
-						}
-						rt.stopping = true
-					}
-				} else if e := rt.cmd.Process.Kill(); e != nil {
-					http.Error(w, e.Error(), 500)
-					return
-				}
-			}
-			reply(w, map[string]bool{"ok": true})
-			return
+			a.processAPI(w, s, parts[1])
+		case "backups", "restore":
+			a.backupAPI(w, r, s, parts[1])
+		default:
+			http.NotFound(w, r)
 		}
+		return
 	}
 	http.NotFound(w, r)
 }
@@ -260,12 +162,8 @@ func main() {
 		log.Fatal(err)
 	}
 	a := &App{root: root, running: map[string]*Runtime{}, token: id(), jobs: map[string]*InstallJob{}, lastExit: map[string]string{}}
-	if b, e := os.ReadFile(filepath.Join(root, "servers.json")); e == nil {
-		if e = json.Unmarshal(b, &a.servers); e != nil {
-			log.Fatal(e)
-		}
-	} else if !os.IsNotExist(e) {
-		log.Fatal(e)
+	if err := a.loadRegistry(); err != nil {
+		log.Fatalf("Registry could not be loaded; existing file was preserved: %v", err)
 	}
 
 	mux := http.NewServeMux()
@@ -300,7 +198,34 @@ func main() {
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'")
 		mux.ServeHTTP(w, r)
 	})}
-	log.Fatal(server.Serve(l))
+	signals := make(chan os.Signal, 1)
+	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
+	go func() {
+		<-signals
+		signal.Stop(signals)
+		a.beginShutdown()
+		for {
+			a.mu.Lock()
+			busy := len(a.running) > 0
+			for _, job := range a.jobs {
+				busy = busy || job.State == "running" || job.State == "cancelling"
+			}
+			for _, job := range a.backups {
+				busy = busy || job.State == "running"
+			}
+			a.mu.Unlock()
+			if !busy {
+				break
+			}
+			time.Sleep(250*time.Millisecond)
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		server.Shutdown(ctx)
+	}()
+	if err := server.Serve(l); err != nil && err != http.ErrServerClosed {
+		log.Fatal(err)
+	}
 }
 
 func checkPort(game string, port int) error {

@@ -14,15 +14,16 @@ Release numbers describe milestones, not deadlines.
 - Best-effort port checks and game-specific shutdown requests
 
 ## v0.3.0 — Process reliability
-- Process tree supervision, restart policy and reattachment
-- Log rotation and history
-- Registry edit and delete
-- Disk space preflight and resumable game installations
-- Safe backup and update support
-- Real-game installation smoke tests
+- Opt-in bounded restart policy and coordinated shutdown
+- Process-group and best-effort Windows Job Object force-stop
+- Bounded log rotation and history
+- Stopped registry edit and non-destructive delete
+- Offline backup and restore copy, known-size storage preflight
 
 ## v0.4.0 — Server workspace
-- Configuration editing and input validation
+- Game configuration file editing and input validation
+- Resumable game downloads and safe game updates
+- Process reattachment research and real-game installation smoke tests
 - Resource monitoring and health checks
 - Scheduled backups and workflows
 - Accessibility and keyboard navigation

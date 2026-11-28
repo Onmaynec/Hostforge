@@ -159,6 +159,9 @@ func download(ctx context.Context, client *http.Client, item artifact, dest stri
 	if total > limit {
 		return errors.New("download exceeds size limit")
 	}
+	if total > 0 {
+		if err := requireSpace(filepath.Dir(dest),uint64(total)); err != nil { return err }
+	}
 	f, err := os.OpenFile(dest+".part", os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 	if err != nil {
 		return err
@@ -259,6 +262,10 @@ func (a *App) installAPI(w http.ResponseWriter, r *http.Request) {
 			sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
 			reply(w, out)
 		case "POST":
+			if a.shuttingDown {
+				http.Error(w, "Hostforge is shutting down", 409)
+				return
+			}
 			var req InstallRequest
 			if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 65536)).Decode(&req); err != nil {
 				http.Error(w, "invalid installation request", 400)
@@ -567,6 +574,7 @@ func (a *App) installCS2(ctx context.Context, job *InstallJob, req InstallReques
 		return errors.New("CS2 executable not found after SteamCMD; inspect install output")
 	}
 	s.Executable, s.Directory, s.Version = bin, filepath.Dir(bin), "730"
+	s.BackupDirectory = installDir
 	s.Args = []string{"-dedicated", "-console", "-port", strconv.Itoa(req.Port), "+map", "de_dust2"}
 	return nil
 }

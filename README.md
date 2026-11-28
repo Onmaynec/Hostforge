@@ -2,7 +2,7 @@
 
 **A local-first workspace for dedicated game servers.**
 
-Install Minecraft Java or Counter-Strike 2, register existing servers, start and stop processes, and inspect their output from a browser. Hostforge is a single Go executable with a static dashboard; it does not need Docker, a database, or a hosted account.
+Install Minecraft Java or Counter-Strike 2, register existing servers, start, stop and supervise processes, inspect logs, and make offline backups from a browser. Hostforge is a single Go executable with a static dashboard; it does not need Docker, a database, or a hosted account.
 
 ## Quick start
 
@@ -56,12 +56,32 @@ nogui
 
 ## Operation
 
-- **Start:** checks the configured port and launches the process.
-- **Stop:** sends `stop` to Minecraft or `quit` to CS2 via stdin and waits for the process to exit. A server that ignores stdin may remain in the stopping state. Check the console; no automatic forced termination is performed.
-- **Force stop:** explicitly kills the tracked process; unsaved state may be lost.
-- **View logs:** displays the last 64 KiB of combined process output. The last process exit result is shown until Hostforge exits.
+- **Start:** checks the configured port and launches the process. Overlapping registered working directories cannot run concurrently.
+- **Stop:** sends `stop` to Minecraft or `quit` to CS2 via stdin. A configurable stop deadline changes the displayed state to **Stop overdue** but never automatically kills the game.
+- **Force stop:** terminates the tracked process group on Linux/macOS or Windows Job Object when available. Unsaved state may be lost. Windows shows a warning and uses direct-process termination if job attachment fails; very early child processes may escape attachment.
+- **View logs:** select the current log or one of three previous segments. Each is limited to 4 MiB, with the last 64 KiB shown in the panel. A larger legacy log is trimmed to its most recent 4 MiB on the next launch.
+- **Manage:** edit launch settings, choose a backup source and configure restart policy while stopped. Removing a registration leaves game directories, logs and archives untouched.
 
-Port checks test IPv4 loopback and wildcard binds; they are best effort, not reservations or firewall configuration. IPv6 and game-specific secondary ports are not checked. The running state describes the process, not game readiness. Hostforge does not install game dependencies (Java, Linux Steam libraries, etc.), configure networking, rotate logs, reconnect to processes after restart, or supervise entire process trees yet. Full live game installs and multiplayer connectivity have not been validated in CI; mocked download and subprocess tests cover the core paths.
+### Restart policy
+
+The default is **Never**, preserving v0.2.0 behavior. Choose **On failure** for nonzero exits or **Always** for any unrequested exit. Configure 1–20 retries (default 3), a delay of 1–300 seconds (default 5), and a stop warning deadline of 5–300 seconds (default 30). The budget applies to an entire manually started session; starting explicitly resets it. Stop and Force stop cancel scheduled retries, and manually stopped processes are never automatically restarted.
+
+Press Ctrl+C once to initiate a manager shutdown: pending retries are cancelled, installers are asked to cancel, game-specific stop requests are sent, and Hostforge waits for running processes and backup jobs. Use the still-available dashboard to handle remaining custom or unresponsive processes. A second interrupt or closing the terminal can exit immediately. On Windows, closing an attached Job Object terminates its associated processes; stop servers in the dashboard before closing the manager. Linux/macOS process groups support explicit force-stop; descendants that outlive their leader or detach are not tracked. Hostforge does not reattach to processes after a restart or automatically launch previously running servers.
+
+Port checks test IPv4 loopback and wildcard binds; they are best effort, not reservations or firewall configuration. IPv6 and game-specific secondary ports are not checked. The running state describes the process, not game readiness.
+
+### Offline backup and restore
+
+1. Stop the server and open **Manage**.
+2. Confirm the saved backup source. For new guided CS2 installs this is the installed server directory; existing registrations default to their working directory, so review the path before backing up.
+3. Select **Create backup**. The ZIP is streamed to `data/backups/<server-id>/` and only listed once creation succeeds. Known file sizes are checked against available space, conservatively allowing for the uncompressed data and archive overhead.
+4. Pick **Restore copy** to extract a selected archive into a new directory under `data/restored/<server-id>/`. It does not modify the running configuration or original world. Inspect the restored directory and register or edit a server to use the copy.
+
+Storage jobs are serialized. Overlapping active servers prevent backups and launches during backup are blocked. External writes are not controlled by Hostforge; stop external game processes and avoid modifying source files during backup. Symbolic links and special files are rejected, with limits of 128 GiB of input and 200,000 entries. Archives are not automatically deleted. Review free storage and keep a separate off-machine copy for important worlds. A manager crash may leave an incomplete `.part` archive or an incomplete restore directory; only completed ZIPs appear in the list.
+
+## Limitations
+
+Hostforge does not install game dependencies, configure networking, resume interrupted game downloads, reattach to orphaned processes, or guarantee full process-tree isolation on every platform. SteamCMD's final game size is not known in advance and must be checked manually. Full live game installations and multiplayer connectivity have not been validated in CI; mocked downloads, registry, archive and subprocess tests cover the core paths.
 
 ## Security
 

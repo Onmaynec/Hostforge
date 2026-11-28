@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.3.0] - 2026-11-28
+
+### Added
+
+- Per-server restart policies with a bounded retry budget, configurable delay and cancellation.
+- Process IDs, start time, supervision status and overdue shutdown warnings.
+- Unix process-group force-stop and Windows Job Object supervision with explicit direct-process fallback.
+- Stopped-server record editing and non-destructive removal.
+- Four 4 MiB log segments per server, previous-log selection, and legacy log trimming.
+- Offline ZIP backups, free-space preflight, progress and restore into a new directory.
+- Registry validation and atomic replacement with corrupt-file preservation.
+- Coordinated Ctrl+C shutdown and cancellation of queued restarts.
+- Dashboard management dialog and tests covering migration, restart limits, force-stop, rotation and archive safety.
+
+### Upgrade notes
+
+Preserve the `data/` directory. Existing records default to restart policy **Never**; the backup source defaults to the working directory. Review the source before backing up an older CS2 installation. Stop servers before upgrading.
+
+Process reattachment, resumable game installs and live-game smoke tests remain open. Windows Job Object attachment is best effort; external processes and detached descendants are not fully supervised.
+
 ## [0.2.0] - 2026-11-28
 
 ### Added

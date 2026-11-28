@@ -40,25 +40,26 @@ small.note{color:#747474;font-size:11px}details[open] summary{margin-bottom:20px
 @media(max-width:900px){.shell{display:block}aside{border-right:0;border-bottom:1px solid #262626;padding:18px}.logo{margin:0}.nav,.foot{display:none}main{padding:30px 18px}.server{grid-template-columns:1fr auto;gap:10px}.server .game{display:none}.actions{grid-column:1/-1}.metrics{gap:8px}.metric{padding:13px}.metric b{font-size:23px}}
 @media(max-width:530px){form{grid-template-columns:1fr}.metrics{grid-template-columns:repeat(2,1fr)}.metrics .metric:last-child{display:none}h1{font-size:28px}}
 [hidden]{display:none!important}.wide{grid-column:1/-1}.help{font-size:12px;line-height:1.55;color:#9c9c9c;align-self:center}.consent{flex-direction:row;align-items:flex-start;line-height:1.6}.consent input{margin-top:4px;accent-color:#fff}.consent a{color:#ddd}.job{border-top:1px solid #292929;padding:16px 0 0;margin-top:18px}.job-head{display:flex;gap:10px;justify-content:space-between;align-items:center;flex-wrap:wrap}.job p{font-size:12px;color:#aaa;overflow-wrap:anywhere;margin:9px 0}.job progress{width:100%;height:8px;accent-color:#ddd;margin:10px 0}.job pre{min-height:0;max-height:180px}.job details{margin:9px 0}.job strong{font-size:13px}button:disabled{opacity:.5;cursor:not-allowed}.badge.live{border-color:#aaa;color:white}.server{grid-template-columns:minmax(110px,1fr) 115px 105px minmax(160px,auto)}.server .last-exit{font-size:10px;color:#aaa}.error{position:sticky;bottom:12px;background:#141414;padding:10px 12px;border-radius:6px}.error:empty{display:none}@media(max-width:900px){.server{grid-template-columns:1fr auto}} 
+.side-links{display:grid;margin:16px 4px;gap:8px}.side-links a{color:#a7a7a7;font-size:12px;padding:6px 10px;text-decoration:none;border-radius:6px}.side-links a:hover{background:#191919;color:#fff}.server .actions{justify-content:flex-end}.server .badge{white-space:nowrap;width:max-content}.server .last-exit{overflow-wrap:anywhere}.panel-head select{padding:7px 10px;font-size:11px}.dialog-head{display:flex;justify-content:space-between;align-items:center;gap:12px;padding-bottom:15px;border-bottom:1px solid #303030}.dialog-head h2{font-size:24px;margin-top:7px}.dialog-section{padding:20px 0;border-bottom:1px solid #303030}.dialog-section h3{font-size:14px;margin:0 0 14px}.dialog-section .panel-head h3{margin:0}dialog{background:#101010;border:1px solid #3a3a3a;color:#f3f3f3;padding:24px;width:min(740px,calc(100% - 24px));max-height:90vh;overflow:auto;border-radius:14px}dialog::backdrop{background:#000b;backdrop-filter:blur(3px)}#edit-form{display:block}fieldset{border:0;padding:0;margin:0;display:grid;grid-template-columns:1fr 1fr;gap:13px;min-width:0}fieldset:disabled{opacity:.65}.action-line{display:flex;gap:8px;flex-wrap:wrap}.backup-item{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 0;border-top:1px solid #2a2a2a}.backup-item strong,.backup-item small{display:block;overflow-wrap:anywhere}.backup-item small{font-size:11px;color:#a6a6a6;margin-top:5px}.backup-item>div{min-width:0}.backup-item strong{font-size:12px}.backup-job{padding:12px;border:1px solid #333;border-radius:8px;margin:10px 0;color:#bbb;font-size:12px;overflow-wrap:anywhere}.backup-job b{color:white;display:block;margin-bottom:6px}@media(max-width:900px){.side-links{display:none}.server .actions{justify-content:flex-start}}@media(max-width:530px){fieldset{grid-template-columns:1fr}dialog{padding:16px}.backup-item{align-items:flex-start;flex-direction:column}} 
 </style>
 </head>
 <body>
 <div class="shell">
-<aside><div class="logo"><span>H</span>HOSTFORGE</div><div class="nav">Server workspace</div><div class="foot">LOCAL NODE<br>127.0.0.1:8788<br>VERSION 0.2.0</div></aside>
+<aside><div class="logo"><span>H</span>HOSTFORGE</div><div class="nav">Server workspace</div><div class="side-links"><a href="#servers-panel">Servers</a><a href="#install-panel">Install</a><a href="#console-panel">Console</a></div><div class="foot">LOCAL NODE<br>127.0.0.1:8788<br>VERSION 0.3.0</div></aside>
 <main>
 <div class="kicker">Infrastructure / Overview</div>
 <h1>Server workspace</h1>
-<p class="sub">Install, launch and inspect dedicated game servers on this machine.</p>
+<p class="sub">Deploy and operate dedicated game servers on this machine.</p>
 <div class="metrics">
 <div class="metric"><small>Registered servers</small><b id="total">0</b></div>
 <div class="metric"><small>Running now</small><b id="running">0</b></div>
 <div class="metric"><small>Node status</small><b style="font-size:17px;padding-top:10px" id="connection">Connecting…</b></div>
 </div>
-<section class="panel">
+<section class="panel" id="servers-panel">
 <div class="panel-head"><h2>Servers</h2><button id="refresh">Refresh</button></div>
 <div id="servers" aria-live="polite"><div class="empty">Loading registered servers…</div></div>
 </section>
-<section class="panel">
+<section class="panel" id="install-panel">
 <div class="panel-head"><h2>Install a game server</h2><span class="badge">GUIDED SETUP</span></div>
 <form id="installer">
 <label>Name<input name="name" maxlength="128" placeholder="Weekend server" required></label>
@@ -85,13 +86,44 @@ small.note{color:#747474;font-size:11px}details[open] summary{margin-bottom:20px
 <label class="wide"><span><button type="submit" class="primary">Register server</button></span><small class="note">The executable and directory must already exist. Port is checked but does not change your game configuration.</small></label>
 </form></details>
 </section>
-<section class="panel"><div class="panel-head"><h2 id="logtitle">Console output</h2><span class="badge">LAST 64 KiB</span></div>
+<section class="panel" id="console-panel"><div class="panel-head"><h2 id="logtitle">Console output</h2><div class="actions"><select id="logarchive" aria-label="Log archive"><option value="0">Current log</option></select><span class="badge">LAST 64 KiB</span></div></div>
 <pre id="logs">Select a server to inspect its output.</pre></section>
 <p id="error" class="error" role="alert"></p>
 </main></div>
+<dialog id="manager">
+<div class="dialog-head"><div><div class="kicker">Server / Operations</div><h2 id="manage-title">Server settings</h2></div><button id="close-manager" type="button">Close</button></div>
+<p id="manage-state" class="help"></p>
+<div class="dialog-section">
+<h3>Launch configuration</h3>
+<form id="edit-form">
+<fieldset id="edit-fields">
+<label>Name<input name="name" required maxlength="128"></label>
+<label>Game<select name="game"><option value="minecraft">Minecraft Java</option><option value="cs2">Counter-Strike 2</option><option value="custom">Custom process</option></select></label>
+<label class="wide">Executable (absolute path)<input name="executable" required></label>
+<label class="wide">Working directory<input name="directory" required></label>
+<label class="wide">Arguments (one per line)<textarea name="args" rows="4"></textarea></label>
+<label>Port<input name="port" type="number" min="0" max="65535"></label>
+<label>Restart policy<select name="restart_policy"><option value="never">Never</option><option value="on-failure">On failure</option><option value="always">Always</option></select></label>
+<label>Retry limit<input name="restart_limit" type="number" min="1" max="20" required></label>
+<label>Restart delay (seconds)<input name="restart_delay" type="number" min="1" max="300" required></label>
+<label>Stop timeout (seconds)<input name="stop_timeout" type="number" min="5" max="300" required></label>
+<label class="wide">Backup source directory<input name="backup_directory" required></label>
+<div class="wide action-line"><button type="submit" class="primary">Save configuration</button><button type="button" id="delete-record">Remove registration</button></div>
+</fieldset>
+</form>
+<p class="help">Port checks do not change game settings. Stop timeout only warns; it never forces a kill. Removing a registration preserves every file.</p>
+</div>
+<div class="dialog-section">
+<div class="panel-head"><h3>Offline backups</h3><button class="primary" type="button" id="create-backup">Create backup</button></div>
+<p class="help" id="backup-source"></p>
+<p class="help">Stop the server first. ZIP copies may require substantial free disk space. Restore creates a separate directory and never overwrites the original.</p>
+<div id="backup-job"></div><div id="backup-list"></div>
+</div>
+<p id="manager-error" class="error" role="alert"></p>
+</dialog>
 <script>
 const token='TOKEN_PLACEHOLDER';
-let selected=null,refreshing=false,serverSnapshot='',jobSnapshot='';
+let selected=null,refreshing=false,serverSnapshot='',jobSnapshot='',managed=null,backupSnapshot='',currentServers=[];
 const $=id=>document.getElementById(id);
 const el=(tag,text,cls)=>{const node=document.createElement(tag);if(text!==undefined)node.textContent=text;if(cls)node.className=cls;return node;};
 async function api(path,method='GET',body){
@@ -101,6 +133,9 @@ async function api(path,method='GET',body){
 }
 function action(label,onClick){const b=el('button',label);b.type='button';b.onclick=()=>run(onClick);return b;}
 function renderServers(list){
+ currentServers=list;
+ if(selected&&!list.some(s=>s.id===selected)){selected=null;$('logs').textContent='Select a server to inspect its output.';$('logtitle').textContent='Console output';}
+ if(managed&&!list.some(s=>s.id===managed)){managed=null;if($('manager').open)$('manager').close();}
  const snapshot=JSON.stringify(list);
  if(snapshot===serverSnapshot)return;
  serverSnapshot=snapshot;
@@ -111,16 +146,20 @@ function renderServers(list){
   const row=el('div',undefined,'server');
   const title=el('div');title.append(el('strong',s.name),el('small',s.directory));
   if(s.port)title.append(el('small','Port '+s.port));
-  if(s.last_exit&&!s.running)title.append(el('small',s.last_exit,'last-exit'));
+  if(s.last_exit)title.append(el('small',s.last_exit,'last-exit'));
+  if(s.pid)title.append(el('small','PID '+s.pid+' · '+(s.supervision||'direct process')));
+  if(s.restart_attempt)title.append(el('small','Retry '+s.restart_attempt+' / '+s.restart_limit));
   const game=el('small',s.game+(s.version?' / '+s.version:''),'game');
-  const status=el('span',s.stopping?'Stopping…':s.running?'● Running':'○ Stopped','badge'+(s.running?' live':''));
+  const status=el('span',s.stop_overdue?'Stop overdue':s.stopping?'Stopping…':s.restarting?'Restart queued':s.backup_busy?'Storage job':s.running?'● Running':'○ Stopped','badge'+(s.running?' live':''));
   const actions=el('div',undefined,'actions');
-  if(!s.running)actions.append(action('Start',async()=>{await api('servers/'+s.id+'/start','POST');await refresh();}));
+  if(!s.running&&!s.restarting&&!s.backup_busy)actions.append(action('Start',async()=>{await api('servers/'+s.id+'/start','POST');await refresh();}));
+  if(s.restarting)actions.append(action('Cancel retry',async()=>{await api('servers/'+s.id+'/stop','POST');await refresh();}));
   if(s.running){
    if(s.game!=='custom'&&!s.stopping)actions.append(action('Stop',async()=>{await api('servers/'+s.id+'/stop','POST');await refresh();}));
    actions.append(action('Force stop',async()=>{if(confirm('Force stop may lose game data. Continue?')){await api('servers/'+s.id+'/force-stop','POST');await refresh();}}));
   }
-  actions.append(action('View logs',async()=>{selected=s.id;$('logtitle').textContent=s.name+' / console';$('logs').textContent=(await api('servers/'+selected+'/logs')).log;}));
+  actions.append(action('Manage',async()=>openManager(s)));
+  actions.append(action('View logs',async()=>{selected=s.id;$('logarchive').value='0';$('logtitle').textContent=s.name+' / console';await refreshLogs();$('console-panel').scrollIntoView({block:'nearest'});}));
   row.append(title,game,status,actions);$('servers').append(row);
  }
  if(!list.length)$('servers').append(el('div','No servers yet. Install a game or register an existing server.','empty'));
@@ -155,11 +194,82 @@ async function refresh(){
  try{
   const [servers,jobs]=await Promise.all([api('servers'),api('install')]);
   $('connection').textContent='Connected';renderServers(servers);renderJobs(jobs);
-  if(selected)$('logs').textContent=(await api('servers/'+selected+'/logs')).log;
+  if(selected)await refreshLogs();
+  if(managed)await refreshManager();
  }catch(error){$('connection').textContent='Unavailable';throw error;}
  finally{refreshing=false;}
 }
-async function run(callback){try{await callback();$('error').textContent='';}catch(error){$('error').textContent=error.message;}}
+async function run(callback){try{await callback();$('error').textContent='';$('manager-error').textContent='';}catch(error){($(managed?'manager-error':'error')).textContent=error.message;}}
+async function refreshLogs(){
+ const server=selected,archive=$('logarchive').value||'0';
+ const data=await api('servers/'+server+'/logs?archive='+encodeURIComponent(archive));
+ if(selected!==server||$('logarchive').value!==archive)return;
+ const entries=[0,...(data.archives||[]).filter(n=>n!==0)];
+ if(JSON.stringify([...$('logarchive').options].map(o=>Number(o.value)))!==JSON.stringify(entries)){
+  $('logarchive').replaceChildren(...entries.map(n=>new Option(n?'Previous '+n:'Current log',String(n))));
+  $('logarchive').value=entries.includes(Number(archive))?archive:'0';
+  if($('logarchive').value!==archive){await refreshLogs();return;}
+ }
+ if($('logs').textContent!==data.log)$('logs').textContent=data.log;
+}
+$('logarchive').onchange=()=>run(refreshLogs);
+function busy(s){return s.running||s.restarting||s.backup_busy;}
+async function openManager(s){
+ managed=s.id;backupSnapshot='';
+ $('manage-title').textContent=s.name;
+ $('manager-error').textContent='';
+ $('backup-job').replaceChildren();$('backup-list').replaceChildren();
+ const fields=$('edit-form').elements;
+ for(const key of ['name','game','executable','directory','port','restart_policy','restart_limit','restart_delay','stop_timeout','backup_directory'])fields[key].value=s[key]??(key==='port'?0:'');
+ fields.args.value=(s.args||[]).join('\n');
+ $('manager').showModal();
+ await refreshManager();
+}
+$('close-manager').onclick=()=>$('manager').close();
+$('manager').addEventListener('close',()=>{managed=null;backupSnapshot='';});
+async function refreshManager(){
+ const ident=managed,s=currentServers.find(x=>x.id===ident);
+ if(!s||!ident)return;
+ $('edit-fields').disabled=busy(s);
+ $('create-backup').disabled=busy(s);
+ $('manage-state').textContent=busy(s)?'Stop the server and wait for storage jobs before changing settings.':'Stopped — launch settings and storage actions are available.';
+ const data=await api('servers/'+ident+'/backups');
+ if(ident!==managed)return;
+ $('backup-source').textContent='Saved backup source: '+data.source;
+ const shot=JSON.stringify([data,busy(s)]);
+ if(shot===backupSnapshot)return;
+ backupSnapshot=shot;
+ $('backup-job').replaceChildren();$('backup-list').replaceChildren();
+ if(data.job){
+  const j=data.job,node=el('div',undefined,'backup-job');
+  node.append(el('b',j.kind+' / '+j.state),el('div',j.files+' entries · '+(j.bytes/1048576).toFixed(1)+' MiB processed'));
+  if(j.path)node.append(el('div',j.path));
+  if(j.error)node.append(el('div',j.error));
+  $('backup-job').append(node);
+  if(j.state==='running'){$('create-backup').disabled=true;$('edit-fields').disabled=true;}
+ }
+ if(!data.backups.length)$('backup-list').append(el('p','No completed backups.','help'));
+ for(const b of data.backups){
+  const line=el('div',undefined,'backup-item'),desc=el('div');
+  desc.append(el('strong',new Date(b.created).toLocaleString()+' · '+(b.size/1048576).toFixed(1)+' MiB'),el('small',b.path));
+  const button=action('Restore copy',async()=>{if(confirm('Extract this backup into a new directory? The original will not be changed.')){await api('servers/'+ident+'/restore','POST',{id:b.id});await refresh();}});
+  button.disabled=busy(s)||(data.job&&data.job.state==='running');line.append(desc,button);$('backup-list').append(line);
+ }
+}
+$('edit-form').onsubmit=event=>{
+ event.preventDefault();const ident=managed,data=Object.fromEntries(new FormData(event.target));
+ data.args=data.args.split(/\r?\n/).filter(Boolean);
+ for(const k of ['port','restart_limit','restart_delay','stop_timeout'])data[k]=Number(data[k]);
+ run(async()=>{await api('servers/'+ident,'PUT',data);$('manage-title').textContent=data.name;await refresh();});
+};
+$('delete-record').onclick=()=>run(async()=>{
+ if(!confirm('Remove this registration? Game files, logs and backups will remain on disk.'))return;
+ await api('servers/'+managed,'DELETE');managed=null;$('manager').close();await refresh();
+});
+$('create-backup').onclick=()=>run(async()=>{
+ if(!confirm('Create an offline ZIP backup of the saved source directory?'))return;
+ await api('servers/'+managed+'/backups','POST');await refresh();
+});
 $('installgame').onchange=()=>{
  const mc=$('installgame').value==='minecraft';
  $('versionfield').hidden=!mc;$('memoryfield').hidden=!mc;

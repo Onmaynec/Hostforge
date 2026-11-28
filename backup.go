@@ -1,0 +1,383 @@
+package main
+
+import (
+	"archive/zip"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
+)
+
+const maxBackupBytes int64 = 128 << 30
+const maxBackupEntries = 200000
+
+type BackupJob struct {
+	State string `json:"state"`
+	Kind string `json:"kind"`
+	Path string `json:"path,omitempty"`
+	Bytes int64 `json:"bytes"`
+	Files int `json:"files"`
+	Error string `json:"error,omitempty"`
+	Source string `json:"-"`
+}
+
+type BackupFile struct {
+	ID string `json:"id"`
+	Path string `json:"path"`
+	Size int64 `json:"size"`
+	Created string `json:"created"`
+}
+
+func containsPath(parent, child string) bool {
+	a, err := filepath.Abs(parent)
+	if err != nil {
+		return false
+	}
+	b, err := filepath.Abs(child)
+	if err != nil {
+		return false
+	}
+	if p, err := filepath.EvalSymlinks(a); err == nil {
+		a = p
+	}
+	if p, err := filepath.EvalSymlinks(b); err == nil {
+		b = p
+	}
+	rel, err := filepath.Rel(a, b)
+	return err == nil && filepath.IsLocal(rel)
+}
+
+func overlap(a, b string) bool {
+	return containsPath(a, b) || containsPath(b, a)
+}
+
+func (a *App) storageConflict(s Server) bool {
+	s = defaults(s)
+	for _, other := range a.servers {
+		if other.ID == s.ID {
+			continue
+		}
+		other = defaults(other)
+		if a.running[other.ID] != nil || a.restarts[other.ID] != nil {
+			if overlap(s.BackupDirectory, other.Directory) || overlap(s.BackupDirectory, other.BackupDirectory) {
+				return true
+			}
+		}
+	}
+	for _, job := range a.backups {
+		if job.State == "running" {
+			return true
+		}
+	}
+	return false
+}
+
+func (a *App) launchConflict(s Server) bool {
+	for _, other := range a.servers {
+		if other.ID != s.ID && (a.running[other.ID] != nil || a.restarts[other.ID] != nil) && overlap(s.Directory, other.Directory) {
+			return true
+		}
+	}
+	for _, job := range a.backups {
+		if job.State == "running" && (overlap(defaults(s).BackupDirectory, job.Source) || overlap(s.Directory, job.Source)) {
+			return true
+		}
+	}
+	return false
+}
+
+func (a *App) backupList(s Server) ([]BackupFile, error) {
+	dir := filepath.Join(a.root, "backups", s.ID)
+	entries, err := os.ReadDir(dir)
+	if os.IsNotExist(err) {
+		return []BackupFile{}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	files := []BackupFile{}
+	for _, entry := range entries {
+		ident := strings.TrimSuffix(entry.Name(), ".zip")
+		if !strings.HasSuffix(entry.Name(), ".zip") || !validID(ident) {
+			continue
+		}
+		info, err := entry.Info()
+		if err != nil || !info.Mode().IsRegular() {
+			continue
+		}
+		files = append(files, BackupFile{ident, filepath.Join(dir, entry.Name()), info.Size(), info.ModTime().UTC().Format(time.RFC3339)})
+	}
+	sort.Slice(files, func(i,j int) bool { return files[i].Created > files[j].Created })
+	return files, nil
+}
+
+func (a *App) backupAPI(w http.ResponseWriter, r *http.Request, s Server, action string) {
+	s = defaults(s)
+	if action == "backups" && r.Method == "GET" {
+		files, err := a.backupList(s)
+		if err != nil {
+			http.Error(w, err.Error(), 500)
+			return
+		}
+		reply(w, map[string]any{"backups":files, "job":a.backups[s.ID], "source":s.BackupDirectory})
+		return
+	}
+	if r.Method != "POST" {
+		http.Error(w, "Method not allowed", 405)
+		return
+	}
+	if a.shuttingDown || a.busy(s) || a.storageConflict(s) {
+		http.Error(w, "Stop affected servers and finish active storage jobs first", 409)
+		return
+	}
+	source := s.BackupDirectory
+	dest := filepath.Join(a.root, "backups", s.ID, id()+".zip")
+	kind := "backup"
+	if action == "restore" {
+		var req struct { ID string `json:"id"` }
+		if json.NewDecoder(http.MaxBytesReader(w,r.Body,4096)).Decode(&req) != nil || !validID(req.ID) {
+			http.Error(w, "Invalid backup ID", 400)
+			return
+		}
+		source = filepath.Join(a.root, "backups", s.ID, req.ID+".zip")
+		if st, err := os.Lstat(source); err != nil || !st.Mode().IsRegular() {
+			http.Error(w, "Backup not found", 404)
+			return
+		}
+		dest = filepath.Join(a.root, "restored", s.ID, id())
+		kind = "restore"
+	} else {
+		resolved, err := filepath.EvalSymlinks(source)
+		if err != nil {
+			http.Error(w, "Backup source does not exist", 400)
+			return
+		}
+		source = resolved
+		if st, err := os.Stat(source); err != nil || !st.IsDir() {
+			http.Error(w, "Backup source must be a directory", 400)
+			return
+		}
+		if containsPath(source, filepath.Join(a.root,"backups")) || containsPath(source, filepath.Join(a.root,"restored")) {
+			http.Error(w, "Backup source contains Hostforge storage; choose a narrower directory", 400)
+			return
+		}
+	}
+	j := &BackupJob{State:"running", Kind:kind, Path:dest, Source:source}
+	if a.backups == nil {
+		a.backups = make(map[string]*BackupJob)
+	}
+	a.backups[s.ID] = j
+	go a.runBackup(j, source, dest)
+	reply(w,j)
+}
+
+func (a *App) runBackup(job *BackupJob, source, dest string) {
+	progress := func(bytes int64, files int) {
+		a.mu.Lock()
+		job.Bytes, job.Files = bytes, files
+		a.mu.Unlock()
+	}
+	var err error
+	if job.Kind == "backup" {
+		err = createBackup(source,dest,progress)
+	} else {
+		err = restoreBackup(source,dest,progress)
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if err != nil {
+		job.State, job.Error = "failed", err.Error()
+	} else {
+		job.State = "complete"
+	}
+}
+
+func measureBackup(source string) (uint64,error) {
+	var size uint64
+	var count int
+	err := filepath.WalkDir(source,func(path string,d os.DirEntry,walkErr error) error {
+		if walkErr != nil { return walkErr }
+		info,err := d.Info()
+		if err != nil { return err }
+		if !info.IsDir() && !info.Mode().IsRegular() {
+			return fmt.Errorf("unsupported file type: %s",path)
+		}
+		if count >= maxBackupEntries { return errors.New("backup entry limit exceeded") }
+		count++
+		if info.Mode().IsRegular() {
+			if uint64(info.Size()) > uint64(maxBackupBytes)-size { return errors.New("backup size limit exceeded") }
+			size += uint64(info.Size())
+		}
+		return nil
+	})
+	return size,err
+}
+
+func createBackup(source, dest string, progress func(int64,int)) error {
+	if containsPath(source,dest) {
+		return errors.New("backup destination is inside source")
+	}
+	if err := os.MkdirAll(filepath.Dir(dest),0700); err != nil {
+		return err
+	}
+	size,err := measureBackup(source)
+	if err != nil { return err }
+	if err := requireSpace(filepath.Dir(dest),size+size/100+(16<<20)); err != nil { return err }
+	f, err := os.OpenFile(dest+".part",os.O_WRONLY|os.O_CREATE|os.O_EXCL,0600)
+	if err != nil {
+		return err
+	}
+	defer os.Remove(dest+".part")
+	defer f.Close()
+	z := zip.NewWriter(f)
+	var bytes int64
+	var files int
+	err = filepath.WalkDir(source, func(path string, d os.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		if path == source {
+			return nil
+		}
+		info, err := d.Info()
+		if err != nil {
+			return err
+		}
+		if !info.IsDir() && !info.Mode().IsRegular() {
+			return fmt.Errorf("unsupported file type: %s", path)
+		}
+		if files >= maxBackupEntries || (!info.IsDir() && info.Size() > maxBackupBytes-bytes) {
+			return errors.New("backup size or entry limit exceeded")
+		}
+		rel, err := filepath.Rel(source,path)
+		if err != nil || !filepath.IsLocal(rel) {
+			return errors.New("invalid backup path")
+		}
+		h, err := zip.FileInfoHeader(info)
+		if err != nil {
+			return err
+		}
+		h.Name = filepath.ToSlash(rel)
+		if info.IsDir() {
+			h.Name += "/"
+		} else {
+			h.Method = zip.Deflate
+		}
+		w, err := z.CreateHeader(h)
+		if err != nil {
+			return err
+		}
+		if !info.IsDir() {
+			src, err := os.Open(path)
+			if err != nil {
+				return err
+			}
+			n, err := io.Copy(w,io.LimitReader(src,info.Size()+1))
+			src.Close()
+			if err != nil {
+				return err
+			}
+			if n != info.Size() {
+				return fmt.Errorf("file changed during backup: %s",path)
+			}
+			bytes += n
+		}
+		files++
+		progress(bytes,files)
+		return nil
+	})
+	closeErr := z.Close()
+	if err != nil {
+		return err
+	}
+	if closeErr != nil {
+		return closeErr
+	}
+	if err := f.Sync(); err != nil {
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	return os.Rename(dest+".part",dest)
+}
+
+func restoreBackup(source, dest string, progress func(int64,int)) error {
+	z, err := zip.OpenReader(source)
+	if z != nil {
+		defer z.Close()
+	}
+	if err != nil {
+		return err
+	}
+	if len(z.File) > maxBackupEntries {
+		return errors.New("backup entry limit exceeded")
+	}
+	var declared uint64
+	for _, entry := range z.File {
+		rel := strings.TrimSuffix(entry.Name,"/")
+		if rel == "" || strings.Contains(rel,"\\") || strings.Contains(rel,":") || !filepath.IsLocal(filepath.FromSlash(rel)) || filepath.ToSlash(filepath.Clean(filepath.FromSlash(rel))) != rel {
+			return errors.New("unsafe archive path")
+		}
+		if !entry.Mode().IsRegular() && !entry.Mode().IsDir() {
+			return errors.New("unsupported archive file type")
+		}
+		if entry.UncompressedSize64 > uint64(maxBackupBytes)-declared {
+			return errors.New("backup size limit exceeded")
+		}
+		declared += entry.UncompressedSize64
+	}
+	if err := os.MkdirAll(filepath.Dir(dest),0700); err != nil {
+		return err
+	}
+	if err := requireSpace(filepath.Dir(dest),declared+(16<<20)); err != nil { return err }
+	if err := os.Mkdir(dest,0700); err != nil {
+		return err
+	}
+	success := false
+	defer func(){ if !success { os.RemoveAll(dest) } }()
+	var bytes int64
+	for i, entry := range z.File {
+		path := filepath.Join(dest, filepath.FromSlash(entry.Name))
+		if entry.Mode().IsDir() {
+			if err := os.MkdirAll(path,0700); err != nil {
+				return err
+			}
+		} else {
+			if err := os.MkdirAll(filepath.Dir(path),0700); err != nil {
+				return err
+			}
+			src, err := entry.Open()
+			if err != nil {
+				return err
+			}
+			f, err := os.OpenFile(path,os.O_CREATE|os.O_EXCL|os.O_WRONLY,0600|entry.Mode().Perm()&0100)
+			if err != nil {
+				src.Close()
+				return err
+			}
+			n, err := io.Copy(f,io.LimitReader(src,int64(entry.UncompressedSize64)+1))
+			src.Close()
+			closeErr := f.Close()
+			if err != nil {
+				return err
+			}
+			if closeErr != nil {
+				return closeErr
+			}
+			if uint64(n) != entry.UncompressedSize64 {
+				return errors.New("archive size mismatch")
+			}
+			bytes += n
+		}
+		progress(bytes,i+1)
+	}
+	success = true
+	return nil
+}

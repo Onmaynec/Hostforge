@@ -1,0 +1,225 @@
+package main
+
+import (
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+)
+
+func validID(value string) bool {
+	b, err := hex.DecodeString(value)
+	return err == nil && len(b) == 16 && value == strings.ToLower(value)
+}
+
+func defaults(s Server) Server {
+	if s.RestartPolicy == "" {
+		s.RestartPolicy = "never"
+	}
+	if s.RestartLimit == 0 {
+		s.RestartLimit = 3
+	}
+	if s.RestartDelay == 0 {
+		s.RestartDelay = 5
+	}
+	if s.StopTimeout == 0 {
+		s.StopTimeout = 30
+	}
+	if s.BackupDirectory == "" {
+		s.BackupDirectory = s.Directory
+	}
+	return s
+}
+
+func validateRecord(s *Server, checkFiles bool) error {
+	*s = defaults(*s)
+	s.Name = strings.TrimSpace(s.Name)
+	if s.Name == "" || len(s.Name) > 128 || !filepath.IsAbs(s.Executable) || !filepath.IsAbs(s.Directory) || !filepath.IsAbs(s.BackupDirectory) || len(s.Args) > 128 || s.Port < 0 || s.Port > 65535 {
+		return errors.New("invalid name, path, arguments or port")
+	}
+	if s.Game != "minecraft" && s.Game != "cs2" && s.Game != "custom" {
+		return errors.New("unsupported game")
+	}
+	if s.RestartPolicy != "never" && s.RestartPolicy != "on-failure" && s.RestartPolicy != "always" {
+		return errors.New("invalid restart policy")
+	}
+	if s.RestartLimit < 1 || s.RestartLimit > 20 || s.RestartDelay < 1 || s.RestartDelay > 300 || s.StopTimeout < 5 || s.StopTimeout > 300 {
+		return errors.New("restart limit 1–20, delay 1–300s, stop timeout 5–300s required")
+	}
+	if !checkFiles {
+		return nil
+	}
+	for _, dir := range []string{s.Directory, s.BackupDirectory} {
+		if st, err := os.Stat(dir); err != nil || !st.IsDir() {
+			return fmt.Errorf("directory does not exist: %s", dir)
+		}
+	}
+	if st, err := os.Stat(s.Executable); err != nil || !st.Mode().IsRegular() {
+		return errors.New("executable does not exist")
+	}
+	return nil
+}
+
+func decodeRecord(w http.ResponseWriter, r *http.Request, s *Server) error {
+	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 65536))
+	if err := d.Decode(s); err != nil {
+		return errors.New("invalid server record")
+	}
+	var extra any
+	if d.Decode(&extra) != io.EOF {
+		return errors.New("expected one JSON record")
+	}
+	return validateRecord(s, true)
+}
+
+func (a *App) loadRegistry() error {
+	p := filepath.Join(a.root, "servers.json")
+	f, err := os.Open(p)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	const maxRegistry = 16 << 20
+	b, err := io.ReadAll(io.LimitReader(f, maxRegistry+1))
+	if err != nil {
+		return err
+	}
+	if len(b) > maxRegistry {
+		return errors.New("registry exceeds 16 MiB")
+	}
+	var records []Server
+	if err := json.Unmarshal(b, &records); err != nil {
+		return err
+	}
+	seen := make(map[string]bool)
+	for i := range records {
+		s := &records[i]
+		if !validID(s.ID) || seen[s.ID] {
+			return errors.New("invalid or duplicate server ID")
+		}
+		seen[s.ID] = true
+		if err := validateRecord(s, false); err != nil {
+			return fmt.Errorf("server %s: %w", s.ID, err)
+		}
+	}
+	a.servers = records
+	return nil
+}
+
+func (a *App) busy(s Server) bool {
+	if a.running[s.ID] != nil || a.restarts[s.ID] != nil {
+		return true
+	}
+	j := a.backups[s.ID]
+	return j != nil && j.State == "running"
+}
+
+func (a *App) registryAPI(w http.ResponseWriter, r *http.Request) {
+	switch r.Method {
+	case "GET":
+		type item struct {
+			Server
+			Running bool `json:"running"`
+			Stopping bool `json:"stopping"`
+			StopOverdue bool `json:"stop_overdue"`
+			Restarting bool `json:"restarting"`
+			RestartAttempt int `json:"restart_attempt"`
+			RestartAt string `json:"restart_at,omitempty"`
+			StartedAt string `json:"started_at,omitempty"`
+			PID int `json:"pid,omitempty"`
+			Supervision string `json:"supervision,omitempty"`
+			BackupBusy bool `json:"backup_busy"`
+			LastExit string `json:"last_exit,omitempty"`
+		}
+		out := []item{}
+		for _, s := range a.servers {
+			it := item{Server: defaults(s), LastExit: a.lastExit[s.ID]}
+			if rt := a.running[s.ID]; rt != nil {
+				it.Running, it.Stopping, it.PID = true, rt.stopping, rt.cmd.Process.Pid
+				it.StopOverdue = rt.stopping && !rt.deadline.IsZero() && time.Now().After(rt.deadline)
+				it.StartedAt, it.RestartAttempt = rt.started.Format(time.RFC3339), rt.attempt
+				it.Supervision = rt.supervision
+			}
+			if task := a.restarts[s.ID]; task != nil {
+				it.Restarting, it.RestartAttempt, it.RestartAt = true, task.attempt, task.at.Format(time.RFC3339)
+			}
+			if job := a.backups[s.ID]; job != nil {
+				it.BackupBusy = job.State == "running"
+			}
+			out = append(out, it)
+		}
+		reply(w, out)
+	case "POST":
+		var s Server
+		if err := decodeRecord(w, r, &s); err != nil {
+			http.Error(w, err.Error(), 400)
+			return
+		}
+		s.ID, s.Version = id(), ""
+		a.servers = append(a.servers, s)
+		if err := a.save(); err != nil {
+			a.servers = a.servers[:len(a.servers)-1]
+			http.Error(w, err.Error(), 500)
+			return
+		}
+		reply(w, s)
+	default:
+		http.Error(w, "Method not allowed", 405)
+	}
+}
+
+func (a *App) recordAPI(w http.ResponseWriter, r *http.Request, i int) {
+	old := a.servers[i]
+	if r.Method == "GET" {
+		reply(w, defaults(old))
+		return
+	}
+	if r.Method != "PUT" && r.Method != "DELETE" {
+		http.Error(w, "Method not allowed", 405)
+		return
+	}
+	if a.busy(old) {
+		http.Error(w, "Stop the server and finish storage jobs first", 409)
+		return
+	}
+	if r.Method == "PUT" {
+		var s Server
+		if err := decodeRecord(w, r, &s); err != nil {
+			http.Error(w, err.Error(), 400)
+			return
+		}
+		s.ID, s.Version = old.ID, old.Version
+		if s.Game != old.Game || s.Executable != old.Executable || s.Directory != old.Directory {
+			s.Version = ""
+		}
+		a.servers[i] = s
+		if err := a.save(); err != nil {
+			a.servers[i] = old
+			http.Error(w, err.Error(), 500)
+			return
+		}
+		reply(w, s)
+		return
+	}
+	previous := a.servers
+	next := append([]Server{}, previous[:i]...)
+	next = append(next, previous[i+1:]...)
+	a.servers = next
+	if err := a.save(); err != nil {
+		a.servers = previous
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	delete(a.lastExit, old.ID)
+	delete(a.backups, old.ID)
+	reply(w, map[string]bool{"ok": true})
+}
