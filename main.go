@@ -25,19 +25,25 @@ type Server struct {
 	Executable string   `json:"executable"`
 	Args       []string `json:"args"`
 	Directory  string   `json:"directory"`
+	Port       int      `json:"port,omitempty"`
+	Version    string   `json:"version,omitempty"`
 }
 
 type Runtime struct {
-	cmd    *exec.Cmd
-	output *os.File
+	cmd      *exec.Cmd
+	output   *os.File
+	stdin    io.WriteCloser
+	stopping bool
 }
 
 type App struct {
-	mu      sync.Mutex
-	servers []Server
-	running map[string]*Runtime
-	root    string
-	token   string
+	mu       sync.Mutex
+	servers  []Server
+	running  map[string]*Runtime
+	root     string
+	token    string
+	jobs     map[string]*InstallJob
+	lastExit map[string]string
 }
 
 func id() string {
@@ -74,6 +80,10 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Invalid origin", http.StatusForbidden)
 		return
 	}
+	if r.URL.Path == "/api/install" || strings.HasPrefix(r.URL.Path, "/api/install/") || r.URL.Path == "/api/minecraft/versions" {
+		a.installAPI(w, r)
+		return
+	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 
@@ -83,15 +93,18 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) {
 			type item struct {
 				Server
 				Running bool `json:"running"`
+				Stopping bool `json:"stopping"`
+				LastExit string `json:"last_exit,omitempty"`
 			}
 			out := []item{}
 			for _, s := range a.servers {
-				out = append(out, item{s, a.running[s.ID] != nil})
+				rt := a.running[s.ID]
+				out = append(out, item{s, rt != nil, rt != nil && rt.stopping, a.lastExit[s.ID]})
 			}
 			reply(w, out)
 		case "POST":
 			var s Server
-			if json.NewDecoder(http.MaxBytesReader(w, r.Body, 65536)).Decode(&s) != nil || strings.TrimSpace(s.Name) == "" || len(s.Name) > 128 || !filepath.IsAbs(s.Executable) || !filepath.IsAbs(s.Directory) || len(s.Args) > 128 || (s.Game != "minecraft" && s.Game != "cs2" && s.Game != "custom") {
+			if json.NewDecoder(http.MaxBytesReader(w, r.Body, 65536)).Decode(&s) != nil || strings.TrimSpace(s.Name) == "" || len(s.Name) > 128 || !filepath.IsAbs(s.Executable) || !filepath.IsAbs(s.Directory) || len(s.Args) > 128 || s.Port < 0 || s.Port > 65535 || (s.Game != "minecraft" && s.Game != "cs2" && s.Game != "custom") {
 				http.Error(w, "Invalid server: absolute executable and directory required", 400)
 				return
 			}
@@ -104,6 +117,7 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			s.ID = id()
+			s.Version = ""
 			a.servers = append(a.servers, s)
 			if e := a.save(); e != nil {
 				a.servers = a.servers[:len(a.servers)-1]
@@ -155,6 +169,10 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) {
 				http.Error(w, "Already running", 409)
 				return
 			}
+			if e := checkPort(s.Game, s.Port); e != nil {
+				http.Error(w, e.Error(), 409)
+				return
+			}
 			f, e := os.OpenFile(p, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
 			if e != nil {
 				http.Error(w, e.Error(), 500)
@@ -164,23 +182,64 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) {
 			cmd.Dir = s.Directory
 			cmd.Stdout = f
 			cmd.Stderr = f
-			if e = cmd.Start(); e != nil {
+			stdin, e := cmd.StdinPipe()
+			if e != nil {
 				f.Close()
 				http.Error(w, e.Error(), 500)
 				return
 			}
-			rt := &Runtime{cmd, f}
+			if e = cmd.Start(); e != nil {
+				stdin.Close()
+				f.Close()
+				http.Error(w, e.Error(), 500)
+				return
+			}
+			rt := &Runtime{cmd: cmd, output: f, stdin: stdin}
 			a.running[s.ID] = rt
-			go func() { cmd.Wait(); f.Close(); a.mu.Lock(); delete(a.running, s.ID); a.mu.Unlock() }()
+			go func(serverID string) {
+				err := cmd.Wait()
+				f.Close()
+				a.mu.Lock()
+				delete(a.running, serverID)
+				if a.lastExit == nil {
+					a.lastExit = make(map[string]string)
+				}
+				if err != nil {
+					a.lastExit[serverID] = err.Error()
+				} else {
+					a.lastExit[serverID] = "Exited normally"
+				}
+				a.mu.Unlock()
+			}(s.ID)
+			delete(a.lastExit, s.ID)
 			reply(w, map[string]bool{"ok": true})
 			return
-		case "stop":
+		case "stop", "force-stop":
 			if r.Method != "POST" {
 				http.Error(w, "Method not allowed", 405)
 				return
 			}
 			if rt := a.running[s.ID]; rt != nil {
-				if e := rt.cmd.Process.Kill(); e != nil {
+				if parts[1] == "stop" {
+					command := ""
+					switch s.Game {
+					case "minecraft":
+						command = "stop"
+					case "cs2":
+						command = "quit"
+					}
+					if command == "" {
+						http.Error(w, "No graceful stop command for this game; use force stop", 400)
+						return
+					}
+					if !rt.stopping {
+						if _, e := io.WriteString(rt.stdin, command+"\n"); e != nil {
+							http.Error(w, e.Error(), 409)
+							return
+						}
+						rt.stopping = true
+					}
+				} else if e := rt.cmd.Process.Kill(); e != nil {
 					http.Error(w, e.Error(), 500)
 					return
 				}
@@ -193,11 +252,14 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) {
 }
 
 func main() {
-	root := "data"
+	root, err := filepath.Abs("data")
+	if err != nil {
+		log.Fatal(err)
+	}
 	if err := os.MkdirAll(root, 0700); err != nil {
 		log.Fatal(err)
 	}
-	a := &App{root: root, running: map[string]*Runtime{}, token: id()}
+	a := &App{root: root, running: map[string]*Runtime{}, token: id(), jobs: map[string]*InstallJob{}, lastExit: map[string]string{}}
 	if b, e := os.ReadFile(filepath.Join(root, "servers.json")); e == nil {
 		if e = json.Unmarshal(b, &a.servers); e != nil {
 			log.Fatal(e)
@@ -239,4 +301,24 @@ func main() {
 		mux.ServeHTTP(w, r)
 	})}
 	log.Fatal(server.Serve(l))
+}
+
+func checkPort(game string, port int) error {
+	if port == 0 {
+		return nil
+	}
+	address := fmt.Sprintf(":%d", port)
+	tcp, err := net.Listen("tcp", address)
+	if err != nil {
+		return fmt.Errorf("TCP port %d unavailable: %w", port, err)
+	}
+	defer tcp.Close()
+	if game == "cs2" || game == "custom" {
+		udp, err := net.ListenPacket("udp", address)
+		if err != nil {
+			return fmt.Errorf("UDP port %d unavailable: %w", port, err)
+		}
+		udp.Close()
+	}
+	return nil
 }

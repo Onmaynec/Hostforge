@@ -39,23 +39,39 @@ textarea{resize:vertical}pre{background:#080808;border:1px solid #262626;padding
 small.note{color:#747474;font-size:11px}details[open] summary{margin-bottom:20px}summary{cursor:pointer;font-size:13px;font-weight:600}
 @media(max-width:900px){.shell{display:block}aside{border-right:0;border-bottom:1px solid #262626;padding:18px}.logo{margin:0}.nav,.foot{display:none}main{padding:30px 18px}.server{grid-template-columns:1fr auto;gap:10px}.server .game{display:none}.actions{grid-column:1/-1}.metrics{gap:8px}.metric{padding:13px}.metric b{font-size:23px}}
 @media(max-width:530px){form{grid-template-columns:1fr}.metrics{grid-template-columns:repeat(2,1fr)}.metrics .metric:last-child{display:none}h1{font-size:28px}}
+[hidden]{display:none!important}.wide{grid-column:1/-1}.help{font-size:12px;line-height:1.55;color:#9c9c9c;align-self:center}.consent{flex-direction:row;align-items:flex-start;line-height:1.6}.consent input{margin-top:4px;accent-color:#fff}.consent a{color:#ddd}.job{border-top:1px solid #292929;padding:16px 0 0;margin-top:18px}.job-head{display:flex;gap:10px;justify-content:space-between;align-items:center;flex-wrap:wrap}.job p{font-size:12px;color:#aaa;overflow-wrap:anywhere;margin:9px 0}.job progress{width:100%;height:8px;accent-color:#ddd;margin:10px 0}.job pre{min-height:0;max-height:180px}.job details{margin:9px 0}.job strong{font-size:13px}button:disabled{opacity:.5;cursor:not-allowed}.badge.live{border-color:#aaa;color:white}.server{grid-template-columns:minmax(110px,1fr) 115px 105px minmax(160px,auto)}.server .last-exit{font-size:10px;color:#aaa}.error{position:sticky;bottom:12px;background:#141414;padding:10px 12px;border-radius:6px}.error:empty{display:none}@media(max-width:900px){.server{grid-template-columns:1fr auto}} 
 </style>
 </head>
 <body>
 <div class="shell">
-<aside><div class="logo"><span>H</span>HOSTFORGE</div><div class="nav">Server workspace</div><div class="foot">LOCAL NODE<br>127.0.0.1:8788<br>VERSION 0.1.0</div></aside>
+<aside><div class="logo"><span>H</span>HOSTFORGE</div><div class="nav">Server workspace</div><div class="foot">LOCAL NODE<br>127.0.0.1:8788<br>VERSION 0.2.0</div></aside>
 <main>
 <div class="kicker">Infrastructure / Overview</div>
 <h1>Server workspace</h1>
-<p class="sub">Local game server processes, all in one place.</p>
+<p class="sub">Install, launch and inspect dedicated game servers on this machine.</p>
 <div class="metrics">
 <div class="metric"><small>Registered servers</small><b id="total">0</b></div>
 <div class="metric"><small>Running now</small><b id="running">0</b></div>
-<div class="metric"><small>Node status</small><b style="font-size:17px;padding-top:10px">Connected</b></div>
+<div class="metric"><small>Node status</small><b style="font-size:17px;padding-top:10px" id="connection">Connecting…</b></div>
 </div>
 <section class="panel">
 <div class="panel-head"><h2>Servers</h2><button id="refresh">Refresh</button></div>
 <div id="servers" aria-live="polite"><div class="empty">Loading registered servers…</div></div>
+</section>
+<section class="panel">
+<div class="panel-head"><h2>Install a game server</h2><span class="badge">GUIDED SETUP</span></div>
+<form id="installer">
+<label>Name<input name="name" maxlength="128" placeholder="Weekend server" required></label>
+<label>Game<select name="game" id="installgame"><option value="minecraft">Minecraft Java</option><option value="cs2">Counter-Strike 2</option></select></label>
+<label id="versionfield">Release<select name="version" id="versions"><option value="latest">Latest stable</option></select><span><button type="button" id="loadversions">Load release list</button></span></label>
+<label id="memoryfield">Memory limit (MiB)<input type="number" name="memory" min="512" max="65536" step="1" value="2048"></label>
+<label class="wide" id="toolfield"><span id="toolcaption">Java executable (optional absolute path)</span><input name="tool" placeholder="Auto-detect from PATH"></label>
+<label>Server port<input name="port" type="number" min="1" max="65535" value="25565" required></label>
+<div class="help" id="gamehelp">Downloads the selected vanilla release from Mojang. A matching Java installation is required.</div>
+<label class="wide consent"><input name="consent" type="checkbox" required> <span id="consenttext">I accept the <a href="https://www.minecraft.net/en-us/eula" target="_blank" rel="noopener noreferrer">Minecraft EULA</a> and <a href="https://www.minecraft.net/en-us/privacy" target="_blank" rel="noopener noreferrer">privacy terms</a> and authorize the server download.</span></label>
+<div class="wide"><button class="primary" type="submit" id="installbutton">Install server</button><p class="help">New installations use an isolated folder under data/installations. Existing worlds are not modified.</p></div>
+</form>
+<div id="jobs" aria-live="polite"></div>
 </section>
 <section class="panel">
 <details id="add"><summary>+ Register existing server</summary>
@@ -64,8 +80,9 @@ small.note{color:#747474;font-size:11px}details[open] summary{margin-bottom:20px
 <label>Game<select name="game"><option value="minecraft">Minecraft Java</option><option value="cs2">Counter-Strike 2</option><option value="custom">Custom process</option></select></label>
 <label class="wide">Executable (absolute path)<input name="executable" placeholder="C:\Program Files\Java\bin\java.exe" required></label>
 <label class="wide">Working directory (absolute path)<input name="directory" placeholder="C:\GameServers\minecraft" required></label>
+<label>Port (optional preflight check)<input name="port" type="number" min="0" max="65535" placeholder="0 = skip"></label>
 <label class="wide">Arguments (one per line)<textarea name="args" rows="4" placeholder="-Xmx2G&#10;-jar&#10;server.jar&#10;nogui"></textarea></label>
-<label class="wide"><span><button type="submit" class="primary">Register server</button></span><small class="note">The executable and directory must already exist. Hostforge does not install games in v0.1.0.</small></label>
+<label class="wide"><span><button type="submit" class="primary">Register server</button></span><small class="note">The executable and directory must already exist. Port is checked but does not change your game configuration.</small></label>
 </form></details>
 </section>
 <section class="panel"><div class="panel-head"><h2 id="logtitle">Console output</h2><span class="badge">LAST 64 KiB</span></div>
@@ -74,50 +91,105 @@ small.note{color:#747474;font-size:11px}details[open] summary{margin-bottom:20px
 </main></div>
 <script>
 const token='TOKEN_PLACEHOLDER';
-let selected=null,refreshing=false;
+let selected=null,refreshing=false,serverSnapshot='',jobSnapshot='';
 const $=id=>document.getElementById(id);
+const el=(tag,text,cls)=>{const node=document.createElement(tag);if(text!==undefined)node.textContent=text;if(cls)node.className=cls;return node;};
 async function api(path,method='GET',body){
-const response=await fetch('/api/'+path,{method,headers:{'X-Hostforge-Token':token,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
-if(!response.ok)throw new Error(await response.text());
-return response.json();
+ const response=await fetch('/api/'+path,{method,headers:{'X-Hostforge-Token':token,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
+ if(!response.ok)throw new Error((await response.text()).trim());
+ return response.json();
+}
+function action(label,onClick){const b=el('button',label);b.type='button';b.onclick=()=>run(onClick);return b;}
+function renderServers(list){
+ const snapshot=JSON.stringify(list);
+ if(snapshot===serverSnapshot)return;
+ serverSnapshot=snapshot;
+ $('total').textContent=list.length;
+ $('running').textContent=list.filter(s=>s.running).length;
+ $('servers').replaceChildren();
+ for(const s of list){
+  const row=el('div',undefined,'server');
+  const title=el('div');title.append(el('strong',s.name),el('small',s.directory));
+  if(s.port)title.append(el('small','Port '+s.port));
+  if(s.last_exit&&!s.running)title.append(el('small',s.last_exit,'last-exit'));
+  const game=el('small',s.game+(s.version?' / '+s.version:''),'game');
+  const status=el('span',s.stopping?'Stopping…':s.running?'● Running':'○ Stopped','badge'+(s.running?' live':''));
+  const actions=el('div',undefined,'actions');
+  if(!s.running)actions.append(action('Start',async()=>{await api('servers/'+s.id+'/start','POST');await refresh();}));
+  if(s.running){
+   if(s.game!=='custom'&&!s.stopping)actions.append(action('Stop',async()=>{await api('servers/'+s.id+'/stop','POST');await refresh();}));
+   actions.append(action('Force stop',async()=>{if(confirm('Force stop may lose game data. Continue?')){await api('servers/'+s.id+'/force-stop','POST');await refresh();}}));
+  }
+  actions.append(action('View logs',async()=>{selected=s.id;$('logtitle').textContent=s.name+' / console';$('logs').textContent=(await api('servers/'+selected+'/logs')).log;}));
+  row.append(title,game,status,actions);$('servers').append(row);
+ }
+ if(!list.length)$('servers').append(el('div','No servers yet. Install a game or register an existing server.','empty'));
+}
+function renderJobs(jobs){
+ const active=jobs.some(j=>j.state==='running'||j.state==='cancelling');
+ $('installbutton').disabled=active;
+ const snapshot=JSON.stringify(jobs);
+ if(snapshot===jobSnapshot)return;
+ jobSnapshot=snapshot;
+ const opened=new Set([...$('jobs').querySelectorAll('details[open]')].map(d=>d.dataset.job));
+ $('jobs').replaceChildren();
+ for(const j of jobs){
+  const card=el('div',undefined,'job');
+  const head=el('div',undefined,'job-head');head.append(el('strong',j.name+' / '+j.game),el('span',j.state,'badge'));
+  if(j.state==='running')head.append(action('Cancel',async()=>{await api('install/'+j.id+'/cancel','POST');await refresh();}));
+  card.append(head,el('p',j.stage),el('p',j.directory));
+  if(j.state==='running'||j.state==='cancelling'){
+   const progress=el('progress');progress.setAttribute('aria-label','Installation progress');
+   if(j.total>0){progress.max=j.total;progress.value=j.bytes;card.append(progress,el('p',(j.bytes/1048576).toFixed(1)+' / '+(j.total/1048576).toFixed(1)+' MiB'));}
+   else card.append(progress);
+  }
+  if(j.error)card.append(el('p',j.error));
+  if(j.state==='failed'||j.state==='cancelled')card.append(el('p','Files may remain in the installation folder. Fix the reported error and start a new installation.'));
+  if(j.log){const det=el('details');det.dataset.job=j.id;det.open=opened.has(j.id);det.append(el('summary','SteamCMD output'),el('pre',j.log));card.append(det);}
+  $('jobs').append(card);
+ }
 }
 async function refresh(){
-if(refreshing)return;
-refreshing=true;
-try{
-const list=await api('servers');
-$('total').textContent=list.length;
-$('running').textContent=list.filter(s=>s.running).length;
-$('servers').replaceChildren();
-for(const s of list){
-const row=document.createElement('div');row.className='server';
-const title=document.createElement('div');const name=document.createElement('strong');name.textContent=s.name;
-const path=document.createElement('small');path.textContent=s.executable;title.append(name,path);
-const game=document.createElement('small');game.textContent=s.game;game.className='game';
-const status=document.createElement('span');status.className='badge'+(s.running?' live':'');status.textContent=s.running?'● Running':'○ Stopped';
-const actions=document.createElement('div');actions.className='actions';
-for(const action of [s.running?'stop':'start','logs']){
-const button=document.createElement('button');button.textContent=action==='stop'?'Force stop':action==='start'?'Start':'View logs';
-button.addEventListener('click',()=>run(async()=>{
-if(action==='logs'){selected=s.id;$('logtitle').textContent=s.name+' / console';}
-else{if(action==='stop'&&!confirm('This force-stops the process and may lose game data. Continue?'))return;await api('servers/'+s.id+'/'+action,'POST');}
-await refresh();
-}));actions.append(button);
-}
-row.append(title,game,status,actions);$('servers').append(row);
-}
-if(!list.length){const empty=document.createElement('div');empty.className='empty';empty.textContent='No servers registered. Add your first server below.';$('servers').append(empty);}
-if(selected)$('logs').textContent=(await api('servers/'+selected+'/logs')).log;
-}finally{refreshing=false;}
+ if(refreshing)return;
+ refreshing=true;
+ try{
+  const [servers,jobs]=await Promise.all([api('servers'),api('install')]);
+  $('connection').textContent='Connected';renderServers(servers);renderJobs(jobs);
+  if(selected)$('logs').textContent=(await api('servers/'+selected+'/logs')).log;
+ }catch(error){$('connection').textContent='Unavailable';throw error;}
+ finally{refreshing=false;}
 }
 async function run(callback){try{await callback();$('error').textContent='';}catch(error){$('error').textContent=error.message;}}
+$('installgame').onchange=()=>{
+ const mc=$('installgame').value==='minecraft';
+ $('versionfield').hidden=!mc;$('memoryfield').hidden=!mc;
+ $('toolcaption').textContent=mc?'Java executable (optional absolute path)':'SteamCMD executable (optional absolute path)';
+ $('gamehelp').textContent=mc?'Downloads the selected vanilla release from Mojang. A matching Java installation is required.':'Uses SteamCMD anonymous login to install app 730. Windows can download SteamCMD when missing; Linux requires it installed. Allow ample disk space.';
+ $('installer').elements.port.value=mc?'25565':'27015';
+ $('installer').elements.consent.checked=false;
+ const consent=$('consenttext');consent.replaceChildren();
+ const link=el('a',mc?'Minecraft EULA':'Steam Subscriber Agreement');link.href=mc?'https://www.minecraft.net/en-us/eula':'https://store.steampowered.com/subscriber_agreement/';link.target='_blank';link.rel='noopener noreferrer';
+ consent.append('I accept the ',link);
+ if(mc){const privacy=el('a','privacy terms');privacy.href='https://www.minecraft.net/en-us/privacy';privacy.target='_blank';privacy.rel='noopener noreferrer';consent.append(' and ',privacy);}
+ consent.append(mc?' and authorize the server download.':' and authorize the SteamCMD and game downloads.');
+};
+$('loadversions').onclick=()=>run(async()=>{
+ $('loadversions').disabled=true;
+ try{const result=await api('minecraft/versions');$('versions').replaceChildren(new Option('Latest stable ('+result.latest+')','latest'),...result.versions.map(v=>new Option(v,v)));}
+ finally{$('loadversions').disabled=false;}
+});
+$('installer').onsubmit=event=>{
+ event.preventDefault();const data=Object.fromEntries(new FormData(event.target));
+ data.port=Number(data.port);data.memory=Number(data.memory);data.consent=event.target.elements.consent.checked;
+ run(async()=>{const button=$('installbutton');button.disabled=true;try{await api('install','POST',data);event.target.elements.consent.checked=false;await refresh();}catch(error){button.disabled=false;throw error;}});
+};
 $('form').addEventListener('submit',event=>{
-event.preventDefault();const data=Object.fromEntries(new FormData(event.target));
-data.args=data.args.split(/\r?\n/).filter(Boolean);
-run(async()=>{await api('servers','POST',data);event.target.reset();$('add').open=false;await refresh();});
+ event.preventDefault();const data=Object.fromEntries(new FormData(event.target));
+ data.args=data.args.split(/\r?\n/).filter(Boolean);data.port=Number(data.port);
+ run(async()=>{await api('servers','POST',data);event.target.reset();$('add').open=false;await refresh();});
 });
 $('refresh').addEventListener('click',()=>run(refresh));
-run(refresh);setInterval(()=>run(refresh),3000);
+run(refresh);setInterval(()=>refresh().catch(error=>{$('error').textContent=error.message;}),3000);
 </script>
 </body>
 </html>

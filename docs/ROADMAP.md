@@ -1,6 +1,6 @@
 # Roadmap
 
-Hostforge is a local-first game server manager. Release numbers describe milestones, not deadlines.
+Release numbers describe milestones, not deadlines.
 
 ## v0.1.0 — Local foundation
 - Persistent registry for manually installed games
@@ -8,17 +8,18 @@ Hostforge is a local-first game server manager. Release numbers describe milesto
 - Local web dashboard and loopback API
 
 ## v0.2.0 — Installation engine
-- Minecraft Java and Counter-Strike 2 guided installation
-- SteamCMD detection and setup with operator consent
-- Download progress, integrity checks, error recovery
-- Port availability checks
-- Graceful game-specific server shutdown
+- Guided vanilla Minecraft installation and Java validation
+- Experimental CS2 installation through SteamCMD
+- Explicit installer consent, download verification and progress, cancellation
+- Best-effort port checks and game-specific shutdown requests
 
 ## v0.3.0 — Process reliability
 - Process tree supervision, restart policy and reattachment
 - Log rotation and history
 - Registry edit and delete
+- Disk space preflight and resumable game installations
 - Safe backup and update support
+- Real-game installation smoke tests
 
 ## v0.4.0 — Server workspace
 - Configuration editing and input validation
