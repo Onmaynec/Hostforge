@@ -134,7 +134,7 @@ small.note{color:#747474;font-size:11px}details[open] summary{margin-bottom:20px
 <label>Содержимое файла (UTF-8)<textarea id="config-text" rows="12" spellcheck="false" autocapitalize="off" aria-describedby="config-status" disabled></textarea></label>
 <p id="config-status" class="help" role="status"></p>
 <ul id="config-warnings" class="config-warning" hidden></ul>
-<label class="consent"><input type="checkbox" id="config-confirm"> Сохранить даже при предупреждениях о параметрах Minecraft</label>
+<label class="consent" id="config-confirm-label"><input type="checkbox" id="config-confirm"> Сохранить даже при предупреждениях о параметрах Minecraft</label>
 <div class="action-line"><button class="primary" id="save-config" type="button" disabled>Сохранить конфигурацию</button></div>
 <p class="help">Перед редактированием важных настроек создайте резервную копию. Проверяются только некоторые простые параметры Minecraft; команды CS2 и полный синтаксис игры не проверяются.</p>
 </div>
@@ -257,7 +257,7 @@ async function openManager(s){
  for(const key of ['name','game','executable','directory','port','restart_policy','restart_limit','restart_delay','stop_timeout','backup_directory','backup_interval'])fields[key].value=s[key]??(['port','backup_interval'].includes(key)?0:'');
  fields.args.value=(s.args||[]).join('\n');
  $('config-section').hidden=s.game==='custom';
- $('config-link').hidden=s.game==='custom';
+ $('config-link').hidden=s.game==='custom';$('config-confirm-label').hidden=s.game!=='minecraft';
  $('config-text').value='';$('config-path').textContent='';$('config-status').textContent='';$('config-confirm').checked=false;
  $('config-warnings').hidden=true;
  for(const key of ['monitor-uptime','monitor-memory','monitor-disk','monitor-port'])$(key).textContent='—';
@@ -364,7 +364,7 @@ $('edit-form').onsubmit=event=>{
  event.preventDefault();if(configDirty()||configSaving||configLoading){$('manager-error').textContent='Сохраните или загрузите заново игровую конфигурацию перед изменением параметров запуска.';return;}const ident=managed,data=Object.fromEntries(new FormData(event.target));
  data.args=data.args.split(/\r?\n/).filter(Boolean);
  for(const k of ['port','restart_limit','restart_delay','stop_timeout','backup_interval'])data[k]=Number(data[k]);
- run(async()=>{const epoch=managerEpoch;await api('servers/'+ident,'PUT',data);if(epoch!==managerEpoch)return;$('manage-title').textContent=data.name;configDoc=null;configBaseline='';$('config-text').value='';$('config-section').hidden=data.game==='custom';$('config-link').hidden=data.game==='custom';updateConfigControls();await refresh();if(data.game!=='custom')await loadConfig();});
+ run(async()=>{const epoch=managerEpoch;await api('servers/'+ident,'PUT',data);if(epoch!==managerEpoch)return;$('manage-title').textContent=data.name;configDoc=null;configBaseline='';$('config-text').value='';$('config-section').hidden=data.game==='custom';$('config-link').hidden=data.game==='custom';$('config-confirm-label').hidden=data.game!=='minecraft';$('config-path').textContent='';$('config-status').textContent='';$('config-warnings').hidden=true;updateConfigControls();await refresh();if(data.game!=='custom')await loadConfig();});
 };
 $('delete-record').onclick=()=>run(async()=>{
  if(!allowClose())return;

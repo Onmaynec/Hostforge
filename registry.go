@@ -56,6 +56,11 @@ func validateRecord(s *Server, checkFiles bool) error {
 		return errors.New("Интервал копирования: 0–720 часов")
 	}
 	if !checkFiles {
+		if s.BackupInterval > 0 {
+			if _, err := time.Parse(time.RFC3339Nano, s.BackupScheduleFrom); err != nil {
+				return errors.New("Недопустимая дата начала расписания копирования")
+			}
+		}
 		return nil
 	}
 	for _, dir := range []string{s.Directory, s.BackupDirectory} {

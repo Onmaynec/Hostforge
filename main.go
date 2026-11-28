@@ -91,6 +91,7 @@ func reply(w http.ResponseWriter, v any) {
 }
 
 func (a *App) api(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
 	if a.token == "" || subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Hostforge-Token")), []byte(a.token)) != 1 {
 		http.Error(w, "Доступ запрещён", 403)
 		return

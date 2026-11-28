@@ -143,3 +143,15 @@ func TestMonitor(t *testing.T) {
 	l.Close()
 	if localPortStatus(port)!="unreachable" { t.Fatal("закрытый порт",strconv.Itoa(port)) }
 }
+
+func TestScheduleDefersForInstallation(t *testing.T) {
+	s:=testRecord(t,t.TempDir())
+	s.BackupInterval=1
+	now:=time.Now()
+	setBackupSchedule(&s,Server{},now.Add(-2*time.Hour))
+	installation:=filepath.Join(s.Directory,"installation")
+	a:=App{root:t.TempDir(),servers:[]Server{s},jobs:map[string]*InstallJob{"job":{Directory:installation,State:"running"}}}
+	a.scheduleBackups(now)
+	if a.backups[s.ID]!=nil { t.Fatal("копирование каталога активной установки") }
+	if !a.launchConflict(s) { t.Fatal("запуск во время установки") }
+}

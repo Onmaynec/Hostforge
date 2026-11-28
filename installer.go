@@ -288,9 +288,13 @@ func (a *App) installAPI(w http.ResponseWriter, r *http.Request) {
 			if len(a.jobs) >= 30 {
 				a.jobs = make(map[string]*InstallJob)
 			}
-			ctx, cancel := context.WithCancel(context.Background())
 			ident := id()
 			dir := filepath.Join(a.root, "installations", ident)
+			if a.launchConflict(Server{ID:ident, Directory:dir, BackupDirectory:dir}) {
+				http.Error(w, "Папка установки пересекается с активным сервером или операцией с файлами", 409)
+				return
+			}
+			ctx, cancel := context.WithCancel(context.Background())
 			job := &InstallJob{ID: ident, Name: req.Name, Game: req.Game, State: "running", Stage: "Подготовка", Directory: dir, cancel: cancel}
 			if a.jobs == nil {
 				a.jobs = make(map[string]*InstallJob)

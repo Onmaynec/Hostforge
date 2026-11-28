@@ -108,13 +108,18 @@ func (a *App) storageConflict(s Server) bool {
 }
 
 func (a *App) launchConflict(s Server) bool {
+	for _, job := range a.jobs {
+		if (job.State == "running" || job.State == "cancelling") && overlap(s.Directory, job.Directory) {
+			return true
+		}
+	}
 	for _, other := range a.servers {
 		if other.ID != s.ID && (a.running[other.ID] != nil || a.restarts[other.ID] != nil) && overlap(s.Directory, other.Directory) {
 			return true
 		}
 	}
 	for _, job := range a.backups {
-		if job.State == "running" && (overlap(defaults(s).BackupDirectory, job.Source) || overlap(s.Directory, job.Source)) {
+		if job.State == "running" && (overlap(defaults(s).BackupDirectory, job.Source) || overlap(s.Directory, job.Source) || overlap(s.Directory, job.Path)) {
 			return true
 		}
 	}
@@ -230,6 +235,14 @@ func (a *App) runBackup(job *BackupJob, source, dest string) {
 	defer a.mu.Unlock()
 	if err != nil {
 		job.State, job.Error = "failed", "Ошибка операции с файлами: "+err.Error()
+		if job.Automatic {
+			for ident, current := range a.backups {
+				if current == job {
+					if a.backupRetry == nil { a.backupRetry = make(map[string]time.Time) }
+					a.backupRetry[ident] = time.Now().Add(15*time.Minute)
+				}
+			}
+		}
 	} else {
 		job.State = "complete"
 		if job.Kind == "backup" {
