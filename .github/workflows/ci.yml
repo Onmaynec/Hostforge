@@ -25,6 +25,11 @@ jobs:
       - name: Проверка гонок данных
         if: matrix.os == 'ubuntu-latest'
         run: go test -race ./...
+      - name: Проверка синтаксиса интерфейса
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          node -e "const fs=require('fs');const html=fs.readFileSync('web/index.html','utf8');fs.writeFileSync('/tmp/hostforge-ui.js',html.split('<script>')[1].split('</script>')[0])"
+          node --check /tmp/hostforge-ui.js
       - name: Статический анализ
         run: go vet ./...
       - name: Сборка

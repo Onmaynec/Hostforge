@@ -159,3 +159,46 @@ func TestDeleteBackupKeepsLast(t *testing.T) {
 	if w:=request(a,"DELETE",path,fmt.Sprintf(`{"id":%q,"confirm":true}`,ident));w.Code!=200 { t.Fatal(w.Code,w.Body.String()) }
 	if w:=request(a,"DELETE",path,fmt.Sprintf(`{"id":%q,"confirm":true}`,other));w.Code!=409 { t.Fatal(w.Code,w.Body.String()) }
 }
+
+func TestUpdatePipeline(t *testing.T) {
+	a,s:=managedFixture(t)
+	world:=filepath.Join(s.Directory,"world.dat")
+	if err:=os.WriteFile(world,[]byte("saved world"),0600);err!=nil { t.Fatal(err) }
+	if err:=a.save();err!=nil { t.Fatal(err) }
+	j:=&InstallJob{ID:id(),Game:"minecraft",Directory:s.Directory}
+	item:=jarArtifact("new verified jar")
+	resolve:=func(context.Context,string)(string,versionDetails,error){
+		var d versionDetails
+		d.Downloads.Server=item
+		return "2.0",d,nil
+	}
+	java:=func(context.Context,string,string,versionDetails)(string,error){return s.Executable,nil}
+	client:=func(body string)*http.Client{
+		return &http.Client{Transport:roundTripFunc(func(*http.Request)(*http.Response,error){
+			return &http.Response{StatusCode:200,ContentLength:int64(len(body)),Body:io.NopCloser(strings.NewReader(body))},nil
+		})}
+	}
+	if _,_,err:=a.prepareUpdateWith(context.Background(),j,s,"latest",resolve,java,client("bad invalid jar!"));err==nil { t.Fatal("принят повреждённый JAR") }
+	if a.servers[0].Version!="1.0" || jarName(a.servers[0].Args)!="server.jar" { t.Fatal("версия изменилась после ошибки") }
+	jar,version,err:=a.prepareUpdateWith(context.Background(),j,s,"latest",resolve,java,client("new verified jar"))
+	if err!=nil { t.Fatal(err) }
+	if a.servers[0].Version!="1.0" { t.Fatal("состояние изменилось до записи") }
+	if err:=a.commitUpdate(s,jar,version);err!=nil { t.Fatal(err) }
+	b:=App{root:a.root}
+	if err:=b.loadRegistry();err!=nil { t.Fatal(err) }
+	if b.servers[0].Version!="2.0" || b.servers[0].PreviousJar!="server.jar" || jarName(b.servers[0].Args)!=jar { t.Fatal(b.servers) }
+	for name,want:=range map[string]string{"world.dat":"saved world","server.jar":"old",jar:"new verified jar"} {
+		if data,err:=os.ReadFile(filepath.Join(s.Directory,name));err!=nil || string(data)!=want { t.Fatal(name,string(data),err) }
+	}
+	files,err:=a.backupList(s)
+	if err!=nil||len(files)!=2 { t.Fatal(files,err) }
+}
+
+func TestUpdateRequiresConsentAndManagedRecord(t *testing.T) {
+	a,s:=managedFixture(t)
+	path:="/api/servers/"+s.ID+"/update"
+	if w:=request(a,"POST",path,`{"version":"latest"}`);w.Code!=400 { t.Fatal(w.Code,w.Body.String()) }
+	a.servers[0].Version=""
+	if w:=request(a,"POST",path,`{"version":"latest","consent":true}`);w.Code!=400 { t.Fatal(w.Code,w.Body.String()) }
+	if len(a.jobs)!=0 { t.Fatal("создано задание без разрешения") }
+}

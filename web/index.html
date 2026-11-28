@@ -272,7 +272,7 @@ async function openManager(s){
  $('config-text').value='';$('config-path').textContent='';$('config-status').textContent='';$('config-confirm').checked=false;
  $('config-warnings').hidden=true;
  for(const key of ['monitor-uptime','monitor-memory','monitor-disk','monitor-port','monitor-game','monitor-players'])$(key).textContent='—';
- $('monitor-time').textContent='Ожидание данных';$('monitor-details').textContent='';
+ $('monitor-time').textContent='Ожидание данных';$('monitor-details').textContent='';$('monitor-history-list').replaceChildren();
  updateConfigControls();
  $('manager').showModal();
  $('manager').scrollTop=0;
@@ -342,7 +342,7 @@ async function refreshMonitor(ident,epoch){
   $('monitor-players').textContent=g.players==null?'—':g.players+' / '+g.max_players;
   $('monitor-history-list').replaceChildren(...(m.history||[]).slice().reverse().map(h=>el('p',new Date(h.at).toLocaleTimeString('ru-RU')+' · '+(({responding:'Есть ответ','no-response':'Нет ответа','invalid-response':'Неизвестный ответ','not-checked':'Не проверяется'})[h.state]||'—')+(h.players==null?'':' · игроков: '+h.players))));
   $('monitor-details').textContent=[g.version?'Версия ответа: '+g.version:'',g.map?'Карта: '+g.map:''].filter(Boolean).join(' · ');
- }catch(error){if(epoch===managerEpoch){$('monitor-time').textContent='Нет данных';$('monitor-details').textContent='';for(const key of ['monitor-uptime','monitor-memory','monitor-disk','monitor-port','monitor-game','monitor-players'])$(key).textContent='—';}}
+ }catch(error){if(epoch===managerEpoch){$('monitor-time').textContent='Нет данных';$('monitor-details').textContent='';$('monitor-history-list').replaceChildren();for(const key of ['monitor-uptime','monitor-memory','monitor-disk','monitor-port','monitor-game','monitor-players'])$(key).textContent='—';}}
 }
 async function refreshManager(){
  const ident=managed,epoch=managerEpoch,s=currentServers.find(x=>x.id===ident);

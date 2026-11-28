@@ -97,8 +97,13 @@ func (a *App) rollbackJar(i int) error {
 	root,err:=os.OpenRoot(s.Directory)
 	if err!=nil { return err }
 	defer root.Close()
-	if _,exists,err:=regularSize(root,s.PreviousJar);err!=nil || !exists {
+	size,exists,err:=regularSize(root,s.PreviousJar)
+	if err!=nil || !exists {
 		return errors.New("Предыдущий JAR не найден или является ссылкой")
+	}
+	if s.PreviousJar!="server.jar" {
+		hash:=strings.TrimSuffix(strings.TrimPrefix(s.PreviousJar,"server-"),".jar")
+		if err:=verifyJar(root,s.PreviousJar,artifact{Size:size,SHA1:hash});err!=nil { return err }
 	}
 	next:=switchJar(s,s.PreviousJar,s.PreviousVersion)
 	a.servers[i]=next
@@ -116,15 +121,22 @@ func switchJar(s Server,jar,version string) Server {
 }
 
 func (a *App) prepareUpdate(ctx context.Context,j *InstallJob,s Server,wanted string) (string,string,error) {
+	return a.prepareUpdateWith(ctx,j,s,wanted,minecraftDetails,checkJava,installClient)
+}
+
+func (a *App) prepareUpdateWith(ctx context.Context,j *InstallJob,s Server,wanted string,
+	resolve func(context.Context,string)(string,versionDetails,error),
+	java func(context.Context,string,string,versionDetails)(string,error),
+	client *http.Client) (string,string,error) {
 	a.stage(j,"Получение сведений о новой версии")
-	version,details,err:=minecraftDetails(ctx,wanted)
+	version,details,err:=resolve(ctx,wanted)
 	if err!=nil { return "","",err }
 	if version==s.Version { return "","",errors.New("Уже установлена выбранная версия") }
 	jar:="server-"+strings.ToLower(details.Downloads.Server.SHA1)+".jar"
 	if jar==jarName(s.Args) { return "","",errors.New("Выбранная версия использует текущий JAR") }
 	if err:=a.pinVersion(j,version);err!=nil { return "","",err }
 	a.stage(j,"Проверка Java")
-	if _,err:=checkJava(ctx,s.Executable,version,details);err!=nil { return "","",err }
+	if _,err:=java(ctx,s.Executable,version,details);err!=nil { return "","",err }
 	root,err:=os.OpenRoot(s.Directory)
 	if err!=nil { return "","",err }
 	_,exists,err:=regularSize(root,jarName(s.Args))
@@ -137,7 +149,7 @@ func (a *App) prepareUpdate(ctx context.Context,j *InstallJob,s Server,wanted st
 	}
 	if err:=ctx.Err();err!=nil { return "","",err }
 	a.stage(j,"Загрузка и проверка нового JAR")
-	if err:=resumableDownload(ctx,installClient,details.Downloads.Server,filepath.Join(s.Directory,jar),a.progress(j));err!=nil { return "","",err }
+	if err:=resumableDownload(ctx,client,details.Downloads.Server,filepath.Join(s.Directory,jar),a.progress(j));err!=nil { return "","",err }
 	return jar,version,nil
 }
 
@@ -155,26 +167,24 @@ func (a *App) runUpdate(ctx context.Context,j *InstallJob,s Server,wanted string
 		j.TargetJar=jar
 		err=a.saveJob(j)
 	}
-	if err==nil {
-		index:=-1
-		for i,current:=range a.servers {
-			if current.ID==s.ID { index=i;break }
-		}
-		if index<0 { err=errors.New("Запись сервера не найдена") } else {
-			current:=a.servers[index]
-			if current.Version!=s.Version || jarName(current.Args)!=jarName(s.Args) {
-				err=errors.New("Параметры запуска изменились")
-			} else {
-				a.servers[index]=switchJar(current,jar,version)
-				err=a.save()
-				if err!=nil { a.servers[index]=current }
-			}
-		}
-	}
+	if err==nil { err=a.commitUpdate(s,jar,version) }
 	if err!=nil {
 		j.State,j.Error="failed","Ошибка обновления: "+err.Error()
 	} else {
 		j.State,j.Stage="complete","Обновление завершено"
 	}
 	a.persistJob(j)
+}
+
+func (a *App) commitUpdate(s Server,jar,version string) error {
+	for i,current:=range a.servers {
+		if current.ID!=s.ID { continue }
+		if current.Version!=s.Version || jarName(current.Args)!=jarName(s.Args) {
+			return errors.New("Параметры запуска изменились")
+		}
+		a.servers[i]=switchJar(current,jar,version)
+		if err:=a.save();err!=nil { a.servers[i]=current;return err }
+		return nil
+	}
+	return errors.New("Запись сервера не найдена")
 }
