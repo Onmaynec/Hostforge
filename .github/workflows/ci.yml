@@ -34,3 +34,24 @@ jobs:
         run: go vet ./...
       - name: Сборка
         run: go build ./...
+      - name: Сборка и проверка готового ZIP
+        if: matrix.os == 'windows-latest'
+        shell: pwsh
+        run: |
+          ./scripts/Build-Windows.ps1 -OutputDirectory dist
+          $version = (Get-Content VERSION -Raw).Trim()
+          ./scripts/Test-WindowsPackage.ps1 -Archive "dist/hostforge-$version-windows-x64.zip"
+      - name: Проверка состава предыдущего релиза
+        continue-on-error: true
+        if: matrix.os == 'windows-latest' && github.ref == 'refs/heads/release/v0.6.1'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'hostforge-v060'
+          gh release download v0.6.0 --repo $env:GITHUB_REPOSITORY --pattern 'hostforge-v0.6.0-windows-x64.zip' --dir $dir
+          if ($LASTEXITCODE -ne 0) { Write-Warning 'Не удалось получить предыдущий ZIP'; exit 0 }
+          Expand-Archive -LiteralPath (Join-Path $dir 'hostforge-v0.6.0-windows-x64.zip') -DestinationPath (Join-Path $dir 'extracted')
+          foreach ($file in @('hostforge.exe','START_WINDOWS.bat','web/index.html')) {
+            Write-Host "$file : $(Test-Path -LiteralPath (Join-Path $dir "extracted/$file") -PathType Leaf)"
+          }

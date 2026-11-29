@@ -58,15 +58,9 @@ jobs:
         env:
           RELEASE_TAG: ${{ steps.version.outputs.tag }}
         run: |
-          New-Item -ItemType Directory -Force -Path dist/hostforge | Out-Null
-          go build -trimpath -ldflags="-s -w" -o dist/hostforge/hostforge.exe .
-          Copy-Item -Recurse web dist/hostforge/web
-          Copy-Item -Recurse docs dist/hostforge/docs
-          Copy-Item START_WINDOWS.bat,README.md,LICENSE,LICENSE.ru.md,SECURITY.md,CONTRIBUTING.md,VERSION,CHANGELOG.md dist/hostforge/
+          ./scripts/Build-Windows.ps1 -OutputDirectory dist
           $archive = "hostforge-$env:RELEASE_TAG-windows-x64.zip"
-          Compress-Archive -Path dist/hostforge/* -DestinationPath "dist/$archive"
-          $hash = (Get-FileHash "dist/$archive" -Algorithm SHA256).Hash.ToLowerInvariant()
-          "$hash  $archive" | Set-Content -Encoding ascii dist/SHA256SUMS.txt
+          ./scripts/Test-WindowsPackage.ps1 -Archive "dist/$archive"
           $number = [regex]::Escape($env:RELEASE_TAG.Substring(1))
           $log = Get-Content CHANGELOG.md -Raw
           $match = [regex]::Match($log, "(?ms)^## \[$number\][^\r\n]*\r?\n(.*?)(?=^## \[|\z)")
