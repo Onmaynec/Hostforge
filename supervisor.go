@@ -12,6 +12,7 @@ import (
 )
 
 type Runtime struct {
+    publicError string
 	cmd          *exec.Cmd
 	output       *rotatingLog
 	stdin        io.WriteCloser
@@ -40,6 +41,7 @@ func (a *App) startServer(s Server, attempt int) error {
 	if a.shuttingDown || a.busy(s) || a.launchConflict(s) {
 		return errors.New("Сервер уже запущен или занят другой операцией")
 	}
+	if err:=publicPortConflict(a.servers,s);err!=nil { return err }
 	if err := checkPort(s.Game, s.Port); err != nil {
 		return err
 	}
@@ -47,7 +49,11 @@ func (a *App) startServer(s Server, attempt int) error {
 	if err != nil {
 		return err
 	}
-	cmd := exec.Command(s.Executable, s.Args...)
+	publicError:=""
+    if s.Game=="minecraft" {
+        if err:=a.publicStartupError(s);err!=nil { publicError=err.Error() }
+    }
+    cmd := exec.Command(s.Executable, s.Args...)
 	cmd.Dir = s.Directory
 	cmd.Stdout, cmd.Stderr = l, l
 	cmd.WaitDelay = 3 * time.Second
@@ -63,7 +69,7 @@ func (a *App) startServer(s Server, attempt int) error {
 		return err
 	}
 	tree, warning := attachProcess(cmd)
-	rt := &Runtime{cmd: cmd, output: l, stdin: stdin, tree: tree, started: time.Now(), attempt: attempt, supervision: tree.label()}
+	rt := &Runtime{publicError:publicError,cmd: cmd, output: l, stdin: stdin, tree: tree, started: time.Now(), attempt: attempt, supervision: tree.label()}
 	if warning != nil {
 		rt.supervision = "Только основной процесс: " + warning.Error()
 		fmt.Fprintf(l, "\n[hostforge] %s\n", rt.supervision)
@@ -88,7 +94,8 @@ func (a *App) waitServer(s Server, rt *Runtime) {
 	if a.running[s.ID] != rt {
 		return
 	}
-	delete(a.running, s.ID)
+	a.disablePublic(s.ID)
+    delete(a.running, s.ID)
 	exit := "Процесс завершился штатно"
 	if err != nil {
 		exit = fmt.Sprintf("Процесс завершился с ошибкой: %v", err)
@@ -135,7 +142,8 @@ func (a *App) processAPI(w http.ResponseWriter, s Server, action string) {
 		reply(w, map[string]bool{"ok": true})
 		return
 	}
-	if task := a.restarts[s.ID]; task != nil {
+	a.disablePublic(s.ID)
+    if task := a.restarts[s.ID]; task != nil {
 		task.timer.Stop()
 		delete(a.restarts, s.ID)
 		a.setExit(s.ID, "Автоматический перезапуск отменён")
@@ -176,6 +184,7 @@ func (a *App) beginShutdown() {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.shuttingDown = true
+    for _,g:=range a.publicGateways { g.disable() }
 	for serverID, task := range a.restarts {
 		task.timer.Stop()
 		delete(a.restarts, serverID)

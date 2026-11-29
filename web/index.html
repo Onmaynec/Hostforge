@@ -47,7 +47,7 @@ small.note{color:#747474;font-size:11px}details[open] summary{margin-bottom:20px
 </head>
 <body>
 <div class="shell">
-<aside><div class="logo"><span>H</span>HOSTFORGE</div><div class="nav">Управление серверами</div><div class="side-links"><a href="#servers-panel">Серверы</a><a href="#install-panel">Установка</a><a href="#console-panel">Консоль</a></div><div class="foot">ЛОКАЛЬНЫЙ УЗЕЛ<br>127.0.0.1:8788<br>ВЕРСИЯ 0.6.1</div></aside>
+<aside><div class="logo"><span>H</span>HOSTFORGE</div><div class="nav">Управление серверами</div><div class="side-links"><a href="#servers-panel">Серверы</a><a href="#install-panel">Установка</a><a href="#console-panel">Консоль</a></div><div class="foot">ЛОКАЛЬНЫЙ УЗЕЛ<br>127.0.0.1:8788<br>ВЕРСИЯ 0.7.0</div></aside>
 <main>
 <div class="kicker">Инфраструктура / Обзор</div>
 <h1>Управление серверами</h1>
@@ -95,7 +95,7 @@ small.note{color:#747474;font-size:11px}details[open] summary{margin-bottom:20px
 <dialog id="manager" aria-labelledby="manage-title">
 <div class="dialog-head"><div><div class="kicker">Сервер / Рабочее пространство</div><h2 id="manage-title">Настройки сервера</h2></div><button id="close-manager" type="button">Закрыть</button></div>
 <p id="manage-state" class="help"></p>
-<nav class="workspace-nav" aria-label="Разделы рабочего пространства"><a href="#monitor-section">Мониторинг</a><a href="#settings-section">Запуск</a><a id="config-link" href="#config-section">Конфигурация</a><a id="update-link" href="#update-section" hidden>Обновление</a><a href="#backup-section">Копии</a></nav>
+<nav class="workspace-nav" aria-label="Разделы рабочего пространства"><a href="#monitor-section">Мониторинг</a><a id="public-link" href="#public-section" hidden>Публичный доступ</a><a href="#settings-section">Запуск</a><a id="config-link" href="#config-section">Конфигурация</a><a id="update-link" href="#update-section" hidden>Обновление</a><a href="#backup-section">Копии</a></nav>
 <section class="dialog-section" id="monitor-section">
 <div class="panel-head"><h3>Мониторинг</h3><span class="badge" id="monitor-time">Ожидание данных</span></div>
 <div class="workspace-metrics">
@@ -106,6 +106,26 @@ small.note{color:#747474;font-size:11px}details[open] summary{margin-bottom:20px
 <div class="metric"><small>Ответ игры</small><b id="monitor-game">—</b></div>
 <div class="metric"><small>Игроки (по ответу игры)</small><b id="monitor-players">—</b></div>
 </div><p id="monitor-details" class="help"></p><details id="monitor-history"><summary>Последние измерения</summary><p id="monitor-history-info" class="help" role="status"></p><div id="monitor-history-list" class="help" style="max-height:260px;overflow:auto" tabindex="0" aria-label="История диагностики"></div></details><p class="help">Проверяется локальный адрес и заданный порт. Ответ Minecraft или CS2 не гарантирует возможность подключения игроков и не подтверждает принадлежность порта процессу.</p>
+</section>
+<section class="dialog-section" id="public-section" hidden>
+<div class="panel-head"><h3>Публичный доступ</h3><span class="badge" id="public-state">Выключен</span></div>
+<p class="help" id="public-reason" role="status"></p>
+<p class="help">Игроки из других сетей смогут подключаться через внешний TCP-туннель. Используйте Minecraft Java с проверкой аккаунтов (online-mode=true). Не публикуйте порт панели или RCON.</p>
+<div style="display:grid;gap:10px">
+<label>Отдельный TCP-порт шлюза<input type="number" id="public-port" min="1024" max="65535" step="1" value="35565"></label>
+<label>Публичный адрес от провайдера (необязательно при настройке шлюза)<input id="public-address" maxlength="260" placeholder="Домен или IPv4:порт" autocapitalize="off" spellcheck="false"></label>
+<div class="action-line"><button type="button" id="public-save">Сохранить привязку</button><button type="button" id="public-detach">Сбросить привязку</button></div>
+</div>
+<details>
+<summary>Как настроить внешний туннель</summary>
+<ol class="help"><li>Скачайте и запустите <a href="https://playit.gg/download" target="_blank" rel="noopener noreferrer">агент Playit</a> на этом компьютере. Привяжите агент к своей учётной записи.</li><li>Сохраните порт шлюза, затем <a href="https://playit.gg/account/setup/new-tunnel" target="_blank" rel="noopener noreferrer">создайте туннель Minecraft Java</a> у провайдера.</li><li>Локальный адрес: <b id="public-origin">Сохраните привязку</b>. Укажите именно адрес шлюза, не игровой порт и не 8788. Не включайте Proxy Protocol.</li><li>Скопируйте выделенный провайдером домен или IPv4 с портом в поле выше и сохраните. Запустите игру, откройте игровой доступ, проверьте адрес.</li></ol>
+<p class="help">Сторонний агент должен продолжать работать. Перед завершением Hostforge отключите туннель у провайдера, чтобы он не перенаправлял трафик на освободившийся порт.</p>
+</details>
+<div class="action-line"><button type="button" class="primary" id="public-enable">Открыть игровой доступ</button><button type="button" id="public-disable">Закрыть игровой доступ</button></div>
+<p class="help">Адрес для игроков: <b id="public-join">Не задан</b></p>
+<div class="action-line"><button type="button" id="public-copy">Копировать адрес</button><button type="button" id="public-check">Проверить внешний адрес</button></div>
+<p class="help" id="public-check-result" role="status"></p>
+<p class="help">Проверка подтверждает прохождение запроса статуса через этот шлюз, но не вход игрока. Для проверки входа используйте другую сеть. При остановке игры шлюз отключается; после перезапуска включается только вручную.</p>
 </section>
 <div class="dialog-section" id="settings-section">
 <h3>Параметры запуска</h3>
@@ -172,6 +192,7 @@ small.note{color:#747474;font-size:11px}details[open] summary{margin-bottom:20px
 <script>
 const token='TOKEN_PLACEHOLDER';
 let selected=null,refreshing=false,serverSnapshot='',jobSnapshot='',managed=null,backupSnapshot='',currentServers=[];
+let publicBusy=false,publicBaseline='',publicResultKey='',publicCheckEpoch=0;
 let configDoc=null,configBaseline='',configLoading=false,configSaving=false,managerEpoch=0,managerVersion='',managerArgs='',monitorHistorySnapshot='';
 const $=id=>document.getElementById(id);
 const gameNames={minecraft:'Minecraft Java',cs2:'Counter-Strike 2',custom:'Пользовательский процесс'};
@@ -202,6 +223,7 @@ function renderServers(list){
   const row=el('div',undefined,'server');
   const title=el('div');title.append(el('strong',s.name),el('small',s.directory));
   if(s.port)title.append(el('small','Порт '+s.port));
+  if(s.public_status?.enabled)title.append(el('small','Публичный шлюз открыт'));
   if(s.last_exit)title.append(el('small',s.last_exit,'last-exit'));
   if(s.pid)title.append(el('small','PID '+s.pid+' · '+(s.supervision||'основной процесс')));
   if(s.restart_attempt)title.append(el('small','Попытка '+s.restart_attempt+' / '+s.restart_limit));
@@ -277,6 +299,7 @@ $('logarchive').onchange=()=>run(refreshLogs);
 function busy(s){return s.running||s.restarting||s.backup_busy||s.update_busy;}
 async function openManager(s){
  managed=s.id;backupSnapshot='';monitorHistorySnapshot='';managerEpoch++;$('cs2-stage-name').value=s.name.length<100?s.name+' — копия':s.name;$('cs2-stage-tool').value='';$('cs2-stage-port').value=s.port||27015;$('cs2-stage-consent').checked=false;managerVersion=s.version||'';managerArgs=JSON.stringify(s.args||[]);$('update-version').replaceChildren(new Option('Последняя стабильная','latest'));configDoc=null;configBaseline='';configLoading=false;configSaving=false;
+ publicBusy=false;publicResultKey='';publicCheckEpoch++;setPublicInputs(s);$('public-check-result').textContent='';renderPublicState(s);
  $('manage-title').textContent=s.name;
  $('manager-error').textContent='';
  $('backup-job').replaceChildren();$('backup-list').replaceChildren();
@@ -295,7 +318,7 @@ async function openManager(s){
  await Promise.all([refreshManager(),s.game==='custom'?Promise.resolve():loadConfig()]);
 }
 function configDirty(){return configDoc!==null&&$('config-text').value!==configBaseline;}
-function allowClose(){return !configSaving&&(!configDirty()||confirm('Несохранённые изменения конфигурации будут потеряны. Закрыть окно?'));}
+function allowClose(){return !configSaving&&!publicBusy&&(!configDirty()||confirm('Несохранённые изменения конфигурации будут потеряны. Закрыть окно?'))&&(!publicDirty()||confirm('Несохранённые настройки шлюза будут потеряны. Закрыть окно?'));}
 $('close-manager').onclick=()=>{if(allowClose())$('manager').close();};
 $('manager').addEventListener('cancel',event=>{if(!allowClose())event.preventDefault();});
 $('manager').addEventListener('close',()=>{managed=null;backupSnapshot='';managerEpoch++;configDoc=null;});
@@ -370,6 +393,7 @@ async function refreshMonitor(ident,epoch){
 async function refreshManager(){
  const ident=managed,epoch=managerEpoch,s=currentServers.find(x=>x.id===ident);
  if(!s||!ident)return;
+ renderPublicState(s);
  if(managerVersion!==(s.version||'')||managerArgs!==JSON.stringify(s.args||[])){
   managerVersion=s.version||'';managerArgs=JSON.stringify(s.args||[]);
   $('edit-form').elements.args.value=(s.args||[]).join('\n');
@@ -411,6 +435,81 @@ async function refreshManager(){
   const actions=el('div',undefined,'action-line');actions.append(button,remove);line.append(desc,actions);$('backup-list').append(line);
  }
 }
+function publicInputKey(){return JSON.stringify([$('public-port').value,$('public-address').value.trim()]);}
+function publicDirty(){return !$('public-section').hidden&&publicInputKey()!==publicBaseline;}
+function setPublicInputs(s){
+ let port=35565;if(port===s.port)port=35566;
+ $('public-port').value=s.public_access?.gateway_port||port;$('public-address').value=s.public_access?.address||'';publicBaseline=publicInputKey();
+}
+function renderPublicState(s){
+ const p=s.public_status||{},saved=s.public_access,visible=!!(p.available||saved);
+ $('public-link').hidden=$('public-section').hidden=!visible;
+ if(!visible)return;
+ const key=JSON.stringify([s.id,saved?.gateway_port,saved?.address,p.enabled,p.reserved]);
+ if(publicResultKey&&publicResultKey!==key){$('public-check-result').textContent='';publicCheckEpoch++;}
+ publicResultKey=key;
+ $('public-state').textContent=p.enabled?'Открыт · соединений: '+p.connections:p.reserved?'Выключен · порт занят шлюзом':'Выключен';
+ $('public-reason').textContent=p.reason||'Нет данных';
+ $('public-origin').textContent=p.origin||'Сохраните привязку';
+ $('public-join').textContent=saved?.address||'Не задан';
+ const dirty=publicDirty(),port=Number($('public-port').value);
+ $('public-port').disabled=publicBusy||p.enabled||!p.available;
+ $('public-address').disabled=publicBusy||!p.available;
+ $('public-save').disabled=publicBusy||!p.available||!Number.isInteger(port)||port<1024||port>65535||(!dirty&&p.reserved);
+ $('public-detach').disabled=publicBusy||!saved||p.enabled;
+ $('public-enable').disabled=publicBusy||!p.available||!p.ready||!saved||p.enabled||dirty||configDirty()||configSaving;
+ $('public-disable').disabled=!p.enabled;
+ $('public-copy').disabled=!saved?.address||dirty;
+ $('public-check').disabled=publicBusy||!p.enabled||!saved?.address||dirty;
+}
+function currentManaged(){return currentServers.find(s=>s.id===managed);}
+function renderCurrentPublic(){const s=currentManaged();if(s)renderPublicState(s);}
+$('public-port').oninput=renderCurrentPublic;$('public-address').oninput=renderCurrentPublic;
+async function changePublic(method,body,settings){
+ const s=currentManaged();if(!s||publicBusy&&method!=='DELETE')return;
+ const epoch=managerEpoch;publicBusy=true;renderPublicState(s);
+ try{
+  const state=await api('servers/'+s.id+'/public',method,body);
+  if(epoch!==managerEpoch)return;
+  const current=currentManaged();if(!current)return;
+  current.public_status=state;
+  if(settings!==undefined){current.public_access=settings;setPublicInputs(current);}
+  $('public-check-result').textContent='';
+  renderPublicState(current);
+ }finally{if(epoch===managerEpoch){publicBusy=false;renderCurrentPublic();}}
+ await refresh();
+}
+$('public-save').onclick=()=>run(async()=>{
+ const s=currentManaged();if(!s)return;
+ const port=Number($('public-port').value),address=$('public-address').value.trim();
+ if(!Number.isInteger(port)||port<1024||port>65535)throw new Error('Укажите TCP-порт в диапазоне 1024–65535.');
+ const detach=!!s.public_access&&port!==s.public_access.gateway_port;
+ if(detach&&!confirm('Подтвердите, что старый туннель удалён или отключён у провайдера и не будет направлять трафик на прежний порт.'))return;
+ const settings={gateway_port:port,address};
+ await changePublic('PUT',{...settings,confirm_detach:detach},settings);
+});
+$('public-detach').onclick=()=>run(async()=>{
+ if(!confirm('Подтвердите, что внешний туннель отключён или удалён у провайдера. Сбросить привязку и освободить порт шлюза?'))return;
+ await changePublic('PUT',{gateway_port:0,address:'',confirm_detach:true},null);
+});
+$('public-enable').onclick=()=>run(async()=>{
+ if(!confirm('Открыть Minecraft для подключений через внешний туннель? Убедитесь, что проверка аккаунтов работает, мир сохранён и права игроков настроены.'))return;
+ await changePublic('POST',{consent:true});
+});
+$('public-disable').onclick=()=>run(async()=>{publicCheckEpoch++;await changePublic('DELETE');});
+$('public-copy').onclick=()=>run(async()=>{
+ const address=currentManaged()?.public_access?.address;if(!address)return;
+ try{await navigator.clipboard.writeText(address);$('public-check-result').textContent='Адрес скопирован.';}catch{window.prompt('Скопируйте адрес для игроков',address);}
+});
+$('public-check').onclick=()=>run(async()=>{
+ const s=currentManaged();if(!s||publicBusy)return;
+ const epoch=managerEpoch,check=++publicCheckEpoch;
+ publicBusy=true;renderPublicState(s);$('public-check-result').textContent='Проверяем внешний адрес…';
+ try{
+  const result=await api('servers/'+s.id+'/public-check','POST',{});
+  if(epoch===managerEpoch&&check===publicCheckEpoch&&currentManaged()?.public_status?.enabled)$('public-check-result').textContent=result.message;
+ }finally{if(epoch===managerEpoch){publicBusy=false;renderCurrentPublic();}}
+});
 $('update-versions').onclick=()=>run(async()=>{
  const epoch=managerEpoch;const button=$('update-versions');button.disabled=true;
  try{const data=await api('minecraft/versions');if(epoch===managerEpoch)$('update-version').replaceChildren(new Option('Последняя стабильная','latest'),...data.versions.map(v=>new Option(v,v)));}

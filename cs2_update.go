@@ -56,6 +56,7 @@ func (a *App) stageCS2API(w http.ResponseWriter,r *http.Request,s Server) {
 		http.Error(w,"Папка новой установки занята",409)
 		return
 	}
+	if err:=publicPortConflict(a.servers,Server{Port:req.Port});err!=nil { http.Error(w,err.Error(),409);return }
 	if err:=checkPort("cs2",req.Port);err!=nil { http.Error(w,"Ошибка: "+err.Error(),409);return }
 	ctx,cancel:=context.WithCancel(context.Background())
 	j:=&InstallJob{ID:ident,Name:req.Name,Game:"cs2",Kind:"cs2-stage",State:"running",Stage:"Подготовка копии CS2",Directory:dir,SourceServerID:s.ID,SourceDirectory:source,cancel:cancel,request:req,persist:true}
@@ -101,6 +102,7 @@ func (a *App) runCS2StageWith(ctx context.Context,j *InstallJob,req InstallReque
 		if err==nil {
 			for _,existing:=range a.servers { if existing.ID==s.ID { err=errors.New("Запись новой копии уже существует");break } }
 		}
+		if err==nil { err=publicPortConflict(a.servers,s) }
 		if err==nil {
 			a.servers=append(a.servers,s)
 			err=a.save()

@@ -47,26 +47,29 @@ func mcPacket(data []byte) []byte {
 }
 
 func minecraftStatus(port int) (GameStatus,string) {
-	g:=GameStatus{State:"no-response"}
-	conn,err:=net.DialTimeout("tcp4",net.JoinHostPort("127.0.0.1",strconv.Itoa(port)),500*time.Millisecond)
-	if err!=nil { return g,"unreachable" }
-	defer conn.Close()
-	conn.SetDeadline(time.Now().Add(700*time.Millisecond))
-	host:="127.0.0.1"
-	handshake:=appendVarInt([]byte{0},^uint32(0))
-	handshake=appendVarInt(handshake,uint32(len(host)))
-	handshake=append(handshake,host...)
-	handshake=binary.BigEndian.AppendUint16(handshake,uint16(port))
-	handshake=append(handshake,1)
-	if _,err:=conn.Write(append(mcPacket(handshake),1,0));err!=nil { return g,"reachable" }
-	r:=bufio.NewReader(conn)
-	n,err:=readVarInt(r)
-	if err!=nil || n==0 || n>maxStatusPacket { return g,"reachable" }
-	packet:=make([]byte,n)
-	if _,err:=io.ReadFull(r,packet);err!=nil { return g,"reachable" }
-	g,err=parseMinecraftStatus(packet)
-	if err!=nil { return GameStatus{State:"invalid-response"},"reachable" }
-	return g,"reachable"
+    conn,err:=net.DialTimeout("tcp4",net.JoinHostPort("127.0.0.1",strconv.Itoa(port)),500*time.Millisecond)
+    if err!=nil { return GameStatus{State:"no-response"},"unreachable" }
+    defer conn.Close()
+    conn.SetDeadline(time.Now().Add(700*time.Millisecond))
+    return queryMinecraft(conn,"127.0.0.1",port,^uint32(0)),"reachable"
+}
+
+func queryMinecraft(conn net.Conn,host string,port int,protocol uint32) GameStatus {
+    g:=GameStatus{State:"no-response"}
+    handshake:=appendVarInt([]byte{0},protocol)
+    handshake=appendVarInt(handshake,uint32(len(host)))
+    handshake=append(handshake,host...)
+    handshake=binary.BigEndian.AppendUint16(handshake,uint16(port))
+    handshake=append(handshake,1)
+    if _,err:=conn.Write(append(mcPacket(handshake),1,0));err!=nil { return g }
+    r:=bufio.NewReader(conn)
+    n,err:=readVarInt(r)
+    if err!=nil || n==0 || n>maxStatusPacket { return g }
+    packet:=make([]byte,n)
+    if _,err:=io.ReadFull(r,packet);err!=nil { return g }
+    g,err=parseMinecraftStatus(packet)
+    if err!=nil { return GameStatus{State:"invalid-response"} }
+    return g
 }
 
 func parseMinecraftStatus(packet []byte) (GameStatus,error) {

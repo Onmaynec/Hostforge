@@ -56,7 +56,8 @@ func validateRecord(s *Server, checkFiles bool) error {
 	if s.BackupInterval < 0 || s.BackupInterval > 720 {
 		return errors.New("Интервал копирования: 0–720 часов")
 	}
-	if !checkFiles {
+	if err:=validatePublicSettings(*s);err!=nil { return err }
+    if !checkFiles {
 		if s.BackupInterval > 0 {
 			if _, err := time.Parse(time.RFC3339Nano, s.BackupScheduleFrom); err != nil {
 				return errors.New("Недопустимая дата начала расписания копирования")
@@ -120,7 +121,8 @@ func (a *App) loadRegistry() error {
 			return fmt.Errorf("Сервер %s: %w", s.ID, err)
 		}
 	}
-	a.servers = records
+	for _,s:=range records { if err:=publicPortConflict(records,s);err!=nil { return fmt.Errorf("Сервер %s: %w",s.ID,err) } }
+    a.servers = records
 	return nil
 }
 
@@ -140,6 +142,7 @@ func (a *App) registryAPI(w http.ResponseWriter, r *http.Request) {
 	case "GET":
 		type item struct {
 			Server
+            PublicStatus PublicState `json:"public_status"`
 			Running bool `json:"running"`
 			Stopping bool `json:"stopping"`
 			StopOverdue bool `json:"stop_overdue"`
@@ -173,7 +176,8 @@ func (a *App) registryAPI(w http.ResponseWriter, r *http.Request) {
 			for _,job:=range a.jobs {
 				if ((job.Kind=="update" && job.ServerID==s.ID) || (job.Kind=="cs2-stage" && job.SourceServerID==s.ID)) && (job.State=="running" || job.State=="cancelling") { it.UpdateBusy=true;break }
 			}
-			it.CanUpdate=a.managedMinecraft(s)
+			it.PublicStatus=a.publicState(s)
+            it.CanUpdate=a.managedMinecraft(s)
 			it.CanStageCS2=a.managedCS2(s)
 			out = append(out, it)
 		}
@@ -185,6 +189,8 @@ func (a *App) registryAPI(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.ID, s.Version = id(), ""
+        s.Public=nil
+        if err:=publicPortConflict(a.servers,s);err!=nil { http.Error(w,err.Error(),409);return }
 		s.PreviousJar,s.PreviousVersion="",""
 		setBackupSchedule(&s, Server{}, time.Now())
 		a.servers = append(a.servers, s)
@@ -220,6 +226,11 @@ func (a *App) recordAPI(w http.ResponseWriter, r *http.Request, i int) {
 			return
 		}
 		s.ID, s.Version = old.ID, old.Version
+        s.Public=old.Public
+        if old.Public!=nil && (s.Game!=old.Game || s.Port!=old.Port || s.Directory!=old.Directory || s.Executable!=old.Executable || strings.Join(s.Args,"\x00")!=strings.Join(old.Args,"\x00")) {
+            http.Error(w,"Сначала отключите внешний туннель и сбросьте привязку публичного шлюза",409);return
+        }
+        if err:=publicPortConflict(a.servers,s);err!=nil { http.Error(w,err.Error(),409);return }
 		setBackupSchedule(&s, defaults(old), time.Now())
 		s.PreviousJar,s.PreviousVersion=old.PreviousJar,old.PreviousVersion
 		if s.Game != old.Game || (s.Game != "minecraft" && s.Executable != old.Executable) || s.Directory != old.Directory || jarName(s.Args)!=jarName(old.Args) {
@@ -235,7 +246,8 @@ func (a *App) recordAPI(w http.ResponseWriter, r *http.Request, i int) {
 		reply(w, s)
 		return
 	}
-	previous := a.servers
+	if old.Public!=nil { http.Error(w,"Перед удалением записи выключите внешний туннель и сбросьте привязку шлюза",409);return }
+    previous := a.servers
 	next := append([]Server{}, previous[:i]...)
 	next = append(next, previous[i+1:]...)
 	a.servers = next

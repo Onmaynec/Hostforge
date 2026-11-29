@@ -288,6 +288,7 @@ func (a *App) installAPI(w http.ResponseWriter, r *http.Request) {
 					return
 				}
 			}
+			if err:=publicPortConflict(a.servers,Server{Port:req.Port});err!=nil { http.Error(w,err.Error(),409);return }
 			if err := checkPort(req.Game, req.Port); err != nil {
 				http.Error(w, "Ошибка: "+err.Error(), 409)
 				return
@@ -395,6 +396,7 @@ func (a *App) runInstall(ctx context.Context, job *InstallJob, req InstallReques
 			if existing.ID==s.ID { err=errors.New("Запись сервера уже существует");break }
 		}
 	}
+	if err==nil { err=publicPortConflict(a.servers,s) }
 	if err==nil {
 		a.servers=append(a.servers,s)
 		err=a.save()
@@ -509,7 +511,7 @@ func (a *App) installMinecraft(ctx context.Context, job *InstallJob, req Install
 	a.stage(job,"Загрузка и проверка server.jar")
 	if err:=resumableDownload(ctx,installClient,details.Downloads.Server,filepath.Join(s.Directory,"server.jar"),a.progress(job));err!=nil { return err }
 	if err:=createInitialFile(s.Directory,"eula.txt","eula=true\n");err!=nil { return err }
-	if err:=createInitialFile(s.Directory,"server.properties",fmt.Sprintf("server-port=%d\n",req.Port));err!=nil { return err }
+	if err:=createInitialFile(s.Directory,"server.properties",fmt.Sprintf("server-port=%d\nonline-mode=true\nenable-rcon=false\nprevent-proxy-connections=false\n",req.Port));err!=nil { return err }
 	s.Executable,s.Version=java,version
 	s.Args=[]string{fmt.Sprintf("-Xmx%dM",req.Memory),"-jar","server.jar","nogui"}
 	return nil
@@ -537,6 +539,7 @@ func (a *App) resumeInstall(w http.ResponseWriter,r *http.Request,j *InstallJob)
 		http.Error(w,"Другая операция использует папку или установщик",409)
 		return
 	}
+	if err:=publicPortConflict(a.servers,Server{Port:j.request.Port});err!=nil { http.Error(w,err.Error(),409);return }
 	if err:=checkPort(j.Game,j.request.Port);err!=nil {
 		http.Error(w,"Ошибка: "+err.Error(),409)
 		return

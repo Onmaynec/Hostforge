@@ -20,6 +20,7 @@ import (
 )
 
 type Server struct {
+    Public *PublicSettings `json:"public_access,omitempty"`
 	ID                 string   `json:"id"`
 	Name               string   `json:"name"`
 	Game               string   `json:"game"`
@@ -41,6 +42,7 @@ type Server struct {
 }
 
 type App struct {
+    publicGateways map[string]*publicGateway
 	mu       sync.Mutex
 	servers  []Server
 	running  map[string]*Runtime
@@ -117,7 +119,11 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) {
 		a.installAPI(w, r)
 		return
 	}
-	if strings.HasPrefix(r.URL.Path, "/api/servers/") && strings.HasSuffix(r.URL.Path, "/monitor") {
+	if strings.HasPrefix(r.URL.Path, "/api/servers/") && strings.HasSuffix(r.URL.Path, "/public-check") {
+        a.publicCheckAPI(w,r)
+        return
+    }
+    if strings.HasPrefix(r.URL.Path, "/api/servers/") && strings.HasSuffix(r.URL.Path, "/monitor") {
 		a.monitorAPI(w, r)
 		return
 	}
@@ -157,7 +163,9 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			a.processAPI(w, s, parts[1])
-		case "stage-cs2":
+		case "public":
+            a.publicAPI(w,r,i)
+        case "stage-cs2":
 			a.stageCS2API(w,r,s)
 		case "update", "rollback":
 			a.updateAPI(w,r,i,parts[1])
@@ -208,7 +216,9 @@ func main() {
 	if e != nil {
 		log.Fatalf("Не удалось запустить Hostforge: %v", e)
 	}
-	log.Println("Панель Hostforge: http://127.0.0.1:8788")
+	a.reservePublicGateways()
+    defer a.closePublicGateways()
+    log.Println("Панель Hostforge: http://127.0.0.1:8788")
 	server := &http.Server{ReadHeaderTimeout: 5 * time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Host != "127.0.0.1:8788" {
 			http.Error(w, "Недопустимый адрес узла", 403)
