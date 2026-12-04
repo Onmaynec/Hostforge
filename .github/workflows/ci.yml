@@ -43,7 +43,7 @@ jobs:
           ./scripts/Test-WindowsPackage.ps1 -Archive "dist/hostforge-$version-windows-x64.zip"
       - name: Проверка состава предыдущего релиза
         continue-on-error: true
-        if: matrix.os == 'windows-latest' && github.ref == 'refs/heads/release/v0.6.1'
+        if: matrix.os == 'windows-latest' && github.ref == 'refs/tags/v0.6.1'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}

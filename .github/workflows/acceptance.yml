@@ -2,7 +2,12 @@ name: Приёмка игровых серверов
 
 on:
   push:
-    branches: ['release/v0.6.0']
+    branches: [main]
+    paths:
+      - 'acceptance_test.go'
+      - 'installer.go'
+      - 'game_status.go'
+      - '.github/workflows/acceptance.yml'
   workflow_dispatch:
     inputs:
       minecraft:
