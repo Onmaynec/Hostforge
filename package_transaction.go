@@ -77,6 +77,7 @@ func packageLinks(rec packageRecord)[]packageLink{
 func rollbackPackages(root *os.Root)error{
 	stage,err:=openPackageStage(root);if err!=nil{return err}
 	defer stage.Close()
+	if _,err:=stage.Lstat(updateJournal);!os.IsNotExist(err){stage.Close();return rollbackUpdate(root)}
 	rec,err:=readPackageJournal(stage);if err!=nil{return err}
 	var remove []packageLink
 	for _,link:=range packageLinks(rec){
