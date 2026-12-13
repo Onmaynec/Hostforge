@@ -6,6 +6,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"time"
@@ -63,12 +64,18 @@ func (a *App) startServer(s Server, attempt int) error {
 		l.Close()
 		return err
 	}
+	rec, err := a.beginRecovery(s.ID)
+	if err != nil { stdin.Close(); l.Close(); return fmt.Errorf("Не удалось записать намерение запуска: %w",err) }
 	if err := cmd.Start(); err != nil {
+		os.Remove(a.recoveryPath(s.ID))
 		stdin.Close()
 		l.Close()
 		return err
 	}
 	tree, warning := attachProcess(cmd)
+	rec.PID=cmd.Process.Pid
+	if ev,state:=inspectProcess(rec.PID);state=="observed" { rec.Evidence=ev }
+	if err:=a.saveRecovery(s.ID,rec);err!=nil { fmt.Fprintf(l,"\n[hostforge] Не удалось сохранить идентичность процесса: %v\n",err) }
 	rt := &Runtime{publicError:publicError,cmd: cmd, output: l, stdin: stdin, tree: tree, started: time.Now(), attempt: attempt, supervision: tree.label()}
 	if warning != nil {
 		rt.supervision = "Только основной процесс: " + warning.Error()
@@ -96,10 +103,12 @@ func (a *App) waitServer(s Server, rt *Runtime) {
 	}
 	a.disablePublic(s.ID)
     delete(a.running, s.ID)
+	markerErr:=os.Remove(a.recoveryPath(s.ID))
 	exit := "Процесс завершился штатно"
 	if err != nil {
 		exit = fmt.Sprintf("Процесс завершился с ошибкой: %v", err)
 	}
+	if markerErr!=nil && !os.IsNotExist(markerErr) { exit += "; не удалось удалить запись процесса" }
 	a.setExit(s.ID, exit)
 	s = defaults(s)
 	if !a.shuttingDown && !rt.stopping && (s.RestartPolicy == "always" || (s.RestartPolicy == "on-failure" && err != nil)) {
@@ -150,6 +159,7 @@ func (a *App) processAPI(w http.ResponseWriter, s Server, action string) {
 		reply(w, map[string]bool{"ok": true})
 		return
 	}
+	if a.recoveryState(s).Blocked { http.Error(w,"Оставшийся процесс не управляется Hostforge; проверьте его вручную",409);return }
 	if rt := a.running[s.ID]; rt != nil {
 		if action == "force-stop" {
 			rt.stopping = true
