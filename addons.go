@@ -55,6 +55,7 @@ type addonInventory struct {
 	Entries []addonEntry `json:"entries"`
 	Managed []extensionReceipt `json:"managed"`
 	InvalidRecords int `json:"invalid_records"`
+	UnsupportedJars []string `json:"unsupported_jars"`
 }
 
 func openAddonRoot(s Server) (*os.Root,bool,error) {
@@ -83,6 +84,7 @@ func inventoryAddons(root *os.Root, out *addonInventory) error {
 	if len(entries)>addonLimit { return errors.New("Слишком много элементов в папке дополнений (лимит 2000)") }
 	out.Managed=[]extensionReceipt{}
 	out.InvalidRecords=0
+	out.UnsupportedJars=[]string{}
 	names:=map[string]int{}
 	for _,entry:=range entries {
 		name:=entry.Name()
@@ -96,9 +98,10 @@ func inventoryAddons(root *os.Root, out *addonInventory) error {
 		enabled:=!strings.HasSuffix(name,".disabled")
 		base:=name
 		if !enabled { base=strings.TrimSuffix(name,".disabled") }
-		if !validAddonName(base) { out.Skipped++;continue }
+		looksLikeJar:=strings.HasSuffix(strings.TrimSuffix(strings.ToLower(name),".disabled"),".jar")
+		if !validAddonName(base) { if looksLikeJar {out.UnsupportedJars=append(out.UnsupportedJars,name)};out.Skipped++;continue }
 		info,err:=entry.Info()
-		if err!=nil || !info.Mode().IsRegular() { out.Skipped++;continue }
+		if err!=nil || !info.Mode().IsRegular() { out.UnsupportedJars=append(out.UnsupportedJars,name);out.Skipped++;continue }
 		out.Entries=append(out.Entries,addonEntry{Name:base,Enabled:enabled,Bytes:info.Size()})
 		names[strings.ToLower(base)]++
 	}

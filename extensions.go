@@ -197,7 +197,7 @@ func (a *App) extensionAPI(w http.ResponseWriter,r *http.Request){
 	ident:=strings.TrimSuffix(strings.TrimPrefix(r.URL.Path,"/api/servers/"),"/market-extension")
 	if !validID(ident){http.Error(w,"Сервер не найден",404);return}
 	var req struct{Project string `json:"project"`;Version string `json:"version"`;SHA512 string `json:"sha512"`;Confirm bool `json:"confirm"`}
-	if r.Method==http.MethodGet{req.Project=r.URL.Query().Get("project")}else{
+	if r.Method==http.MethodGet{req.Project=r.URL.Query().Get("project");req.Version=r.URL.Query().Get("version")}else{
 		d:=json.NewDecoder(http.MaxBytesReader(w,r.Body,4096));d.DisallowUnknownFields();var extra any
 		if d.Decode(&req)!=nil||d.Decode(&extra)!=io.EOF||!req.Confirm||!valid512(req.SHA512)||!marketID.MatchString(req.Version){http.Error(w,"Подтвердите выбранную версию и SHA-512",400);return}
 	}

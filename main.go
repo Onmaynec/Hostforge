@@ -116,6 +116,7 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Hostforge завершает работу", 409)
 		return
 	}
+	if strings.HasPrefix(r.URL.Path,"/api/servers/") && strings.HasSuffix(r.URL.Path,"/dependency-plan") { a.dependencyAPI(w,r);return }
 	if strings.HasPrefix(r.URL.Path,"/api/servers/") && strings.HasSuffix(r.URL.Path,"/market-extension") { a.extensionAPI(w,r);return }
 	if r.URL.Path == "/api/marketplace/search" { a.marketplaceAPI(w,r);return }
 	if r.URL.Path == "/api/install" || strings.HasPrefix(r.URL.Path, "/api/install/") || r.URL.Path == "/api/minecraft/versions" {
@@ -174,6 +175,8 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) {
 			a.updateAPI(w,r,i,parts[1])
 		case "config":
 			a.configAPI(w, r, s)
+		case "extension-lock":
+			a.extensionLockAPI(w,r,s)
 		case "addons":
 			a.addonsAPI(w,r,s)
 		case "recovery":
