@@ -17,7 +17,7 @@ import (
 	"time"
 )
 
-const providerUA="Onmaynec/Hostforge/0.12.0 (https://github.com/Onmaynec/Hostforge)"
+const providerUA="Onmaynec/Hostforge/0.13.0 (https://github.com/Onmaynec/Hostforge)"
 var providerVersion=regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$`)
 
 func resumableInstall(req InstallRequest) bool {
@@ -27,7 +27,7 @@ func resumableInstall(req InstallRequest) bool {
 func providerURL(u *url.URL) bool {
 	if u==nil || u.Scheme!="https" || u.User!=nil || u.Port()!="" || u.Fragment!="" { return false }
 	switch u.Hostname() {
-	case "fill.papermc.io","fill-data.papermc.io","meta.fabricmc.net","api.modrinth.com": return true
+	case "fill.papermc.io","fill-data.papermc.io","meta.fabricmc.net","api.modrinth.com","cdn.modrinth.com": return true
 	}
 	return false
 }
