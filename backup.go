@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"hash/crc32"
 	"io"
 	"net/http"
 	"os"
@@ -29,6 +30,7 @@ type BackupJob struct {
 	Automatic bool `json:"automatic,omitempty"`
 	Warning string `json:"warning,omitempty"`
 	Pruned int `json:"pruned,omitempty"`
+	FinishedAt string `json:"finished_at,omitempty"`
 }
 
 type BackupFile struct {
@@ -206,6 +208,10 @@ func (a *App) backupAPI(w http.ResponseWriter, r *http.Request, s Server, action
 		http.Error(w, "Резервная копия не найдена", 404)
 		return
 	}
+	if action == "verify-backup" {
+		reply(w, a.queueBackup(s, "verify", source, source, false))
+		return
+	}
 	dest := filepath.Join(a.root, "restored", s.ID, id())
 	j := a.queueBackup(s, "restore", source, dest, false)
 	reply(w,j)
@@ -245,11 +251,14 @@ func (a *App) runBackup(job *BackupJob, source, dest string) {
 	var err error
 	if job.Kind == "backup" {
 		err = createBackup(source,dest,progress)
+	} else if job.Kind == "verify" {
+		err = a.verifyBackup(source,progress)
 	} else {
 		err = restoreBackup(source,dest,progress)
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	job.FinishedAt = time.Now().UTC().Format(time.RFC3339Nano)
 	if err != nil {
 		job.State, job.Error = "failed", "Ошибка операции с файлами: "+err.Error()
 		if job.Automatic {
@@ -410,6 +419,17 @@ func createBackupContext(ctx context.Context,source,dest string,progress func(in
 		return err
 	}
 	if err:=ctx.Err();err!=nil { return err }
+	// Do not publish an archive that fails the same namespace checks as restore.
+	zcheck, err := zip.OpenReader(dest+".part")
+	if err != nil {
+		if zcheck != nil { zcheck.Close() }
+		return err
+	}
+	_, err = validateArchive(&zcheck.Reader)
+	closeErr = zcheck.Close()
+	if err != nil { return err }
+	if closeErr != nil { return closeErr }
+	if err := ctx.Err(); err != nil { return err }
 	return os.Rename(dest+".part",dest)
 }
 
@@ -426,24 +446,9 @@ func restoreBackupContext(ctx context.Context,source,dest string,progress func(i
 	if err != nil {
 		return err
 	}
-	if len(z.File) > maxBackupEntries {
-		return errors.New("Превышен лимит количества элементов резервной копии")
-	}
-	var declared uint64
-	for _, entry := range z.File {
-		if err:=ctx.Err();err!=nil { return err }
-		rel := strings.TrimSuffix(entry.Name,"/")
-		if rel == "" || strings.Contains(rel,"\\") || strings.Contains(rel,":") || !filepath.IsLocal(filepath.FromSlash(rel)) || filepath.ToSlash(filepath.Clean(filepath.FromSlash(rel))) != rel {
-			return errors.New("Небезопасный путь в архиве")
-		}
-		if !entry.Mode().IsRegular() && !entry.Mode().IsDir() {
-			return errors.New("Неподдерживаемый тип файла в архиве")
-		}
-		if entry.UncompressedSize64 > uint64(maxBackupBytes)-declared {
-			return errors.New("Превышен лимит размера резервной копии")
-		}
-		declared += entry.UncompressedSize64
-	}
+	declared, err := validateArchive(&z.Reader)
+	if err != nil { return err }
+	if err := ctx.Err(); err != nil { return err }
 	if err := os.MkdirAll(filepath.Dir(dest),0700); err != nil {
 		return err
 	}
@@ -474,7 +479,8 @@ func restoreBackupContext(ctx context.Context,source,dest string,progress func(i
 				src.Close()
 				return err
 			}
-			n, err := io.Copy(f,io.LimitReader(cancelledReader{ctx,src},int64(entry.UncompressedSize64)+1))
+			h := crc32.NewIEEE()
+			n, err := io.Copy(io.MultiWriter(f,h),io.LimitReader(cancelledReader{ctx,src},int64(entry.UncompressedSize64)+1))
 			src.Close()
 			closeErr := f.Close()
 			if err != nil {
@@ -483,8 +489,8 @@ func restoreBackupContext(ctx context.Context,source,dest string,progress func(i
 			if closeErr != nil {
 				return closeErr
 			}
-			if uint64(n) != entry.UncompressedSize64 {
-				return errors.New("Размер содержимого архива не совпадает с заявленным")
+			if uint64(n) != entry.UncompressedSize64 || h.Sum32() != entry.CRC32 {
+				return errors.New("Размер или CRC32 содержимого архива не совпадает с заявленным")
 			}
 			bytes += n
 		}
