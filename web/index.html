@@ -47,7 +47,7 @@ small.note{color:#747474;font-size:11px}details[open] summary{margin-bottom:20px
 </head>
 <body>
 <div class="shell">
-<aside><div class="logo"><span>H</span>HOSTFORGE</div><div class="nav">Управление серверами</div><div class="side-links"><a href="#servers-panel">Серверы</a><a href="#install-panel">Установка</a><a href="#console-panel">Консоль</a></div><div class="foot">ЛОКАЛЬНЫЙ УЗЕЛ<br>127.0.0.1:8788<br>ВЕРСИЯ 0.8.0</div></aside>
+<aside><div class="logo"><span>H</span>HOSTFORGE</div><div class="nav">Управление серверами</div><div class="side-links"><a href="#servers-panel">Серверы</a><a href="#install-panel">Установка</a><a href="#console-panel">Консоль</a></div><div class="foot">ЛОКАЛЬНЫЙ УЗЕЛ<br>127.0.0.1:8788<br>ВЕРСИЯ 0.9.0</div></aside>
 <main>
 <div class="kicker">Инфраструктура / Обзор</div>
 <h1>Управление серверами</h1>
@@ -185,7 +185,7 @@ small.note{color:#747474;font-size:11px}details[open] summary{margin-bottom:20px
 <div class="panel-head"><h3>Резервные копии остановленного сервера</h3><button class="primary" type="button" id="create-backup">Создать копию</button></div>
 <p class="help" id="backup-source"></p><p class="help" id="backup-total"></p><p class="help" id="backup-next"></p>
 <p class="help">Сначала остановите сервер. ZIP-архивы могут занимать много места. Восстановление создаёт отдельную папку и не перезаписывает исходные файлы.</p>
-<div id="backup-job" role="status"></div><div id="backup-list"></div>
+<p class="help">Результат проверки относится к указанному времени. Размер и дата изменения не доказывают неизменность содержимого.</p><div id="backup-job" role="status"></div><div id="backup-list"></div>
 <details><summary>Экспорт обезличенной диагностики</summary><p class="help">Выберите данные. Имена, пути, параметры запуска, журналы и адреса не включаются.</p><label><input type="checkbox" id="diag-platform"> Платформа</label><label><input type="checkbox" id="diag-state"> Состояние сервера</label><label><input type="checkbox" id="diag-archives"> Сводка архивов</label><button type="button" id="diag-export">Скачать JSON</button></details>
 </div>
 <p id="manager-error" class="error" role="alert"></p>
@@ -431,7 +431,9 @@ async function refreshManager(){
  for(const b of data.backups){
   const line=el('div',undefined,'backup-item'),desc=el('div');
   desc.append(el('strong',new Date(b.created).toLocaleString('ru-RU')+' · '+mib(b.size)+' МиБ'+(b.automatic?' · автоматическая':' · защищена от ротации')),el('small',b.path));
-  const button=action('Восстановить копию',async()=>{if(confirm('Распаковать архив в новую папку? Исходные файлы не изменятся.')){await api('servers/'+ident+'/restore','POST',{id:b.id});await refresh();}});
+  const healthNames={passed:'Последняя проверка пройдена',failed:'Последняя проверка не пройдена',changed:'Архив изменился после проверки',unchecked:'Не проверен',unavailable:'Запись проверки недоступна'};
+  desc.append(el('small',(healthNames[b.health]||healthNames.unchecked)+(b.last_check?' · '+new Date(b.last_check.checked_at).toLocaleString('ru-RU'):'')));
+  const button=action('Восстановить копию',async()=>{if(confirm((b.health==='failed'||b.health==='changed'||b.health==='unavailable'?'Внимание: результат проверки отсутствует или неблагоприятен. Рекомендуется проверить ZIP повторно. ':'')+'Распаковать архив в новую папку? Исходные файлы не изменятся.')){await api('servers/'+ident+'/restore','POST',{id:b.id});await refresh();}});
   button.disabled=busy(s)||(data.job&&data.job.state==='running');
   const remove=action('Удалить архив',async()=>{if(confirm('Безвозвратно удалить этот ZIP-архив?')){await api('servers/'+ident+'/backups','DELETE',{id:b.id,confirm:true});await refresh();}});
   remove.disabled=button.disabled||data.backups.length<2;

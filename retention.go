@@ -53,6 +53,8 @@ func removeArchive(root *os.Root,ident string) error {
 	if _,exists,err:=regularSize(root,ident+".zip");err!=nil || !exists { return errors.New("Архив не найден или является ссылкой") }
 	if err:=root.Remove(ident+".zip");err!=nil { return err }
 	if isAutomatic(root,ident) { root.Remove(ident+".auto") }
+	// Removing the metadata name cannot follow a symlink; never recursively remove it.
+	root.Remove(healthName(ident))
 	return nil
 }
 

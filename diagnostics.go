@@ -40,8 +40,9 @@ func (a *App) diagnosticsAPI(w http.ResponseWriter, r *http.Request, s Server) {
 			return
 		}
 		var total int64
-		for _, f := range files { total += f.Size }
-		result["archives"] = map[string]any{"count":len(files),"total_bytes":total}
+		health:=map[string]int{"passed":0,"failed":0,"changed":0,"unchecked":0,"unavailable":0}
+		for _, f := range files { total += f.Size; health[f.Health]++ }
+		result["archives"] = map[string]any{"count":len(files),"total_bytes":total,"health":health}
 	}
 	reply(w,result)
 }
