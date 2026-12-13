@@ -47,7 +47,7 @@ small.note{color:#747474;font-size:11px}details[open] summary{margin-bottom:20px
 </head>
 <body>
 <div class="shell">
-<aside><div class="logo"><span>H</span>HOSTFORGE</div><div class="nav">Управление серверами</div><div class="side-links"><a href="#servers-panel">Серверы</a><a href="#install-panel">Установка</a><a href="#console-panel">Консоль</a></div><div class="foot">ЛОКАЛЬНЫЙ УЗЕЛ<br>127.0.0.1:8788<br>ВЕРСИЯ 0.10.0</div></aside>
+<aside><div class="logo"><span>H</span>HOSTFORGE</div><div class="nav">Управление серверами</div><div class="side-links"><a href="#servers-panel">Серверы</a><a href="#install-panel">Установка</a><a href="#console-panel">Консоль</a></div><div class="foot">ЛОКАЛЬНЫЙ УЗЕЛ<br>127.0.0.1:8788<br>ВЕРСИЯ 0.11.0</div></aside>
 <main>
 <div class="kicker">Инфраструктура / Обзор</div>
 <h1>Управление серверами</h1>
@@ -95,7 +95,7 @@ small.note{color:#747474;font-size:11px}details[open] summary{margin-bottom:20px
 <dialog id="manager" aria-labelledby="manage-title">
 <div class="dialog-head"><div><div class="kicker">Сервер / Рабочее пространство</div><h2 id="manage-title">Настройки сервера</h2></div><button id="close-manager" type="button">Закрыть</button></div>
 <p id="manage-state" class="help"></p>
-<nav class="workspace-nav" aria-label="Разделы рабочего пространства"><a href="#monitor-section">Мониторинг</a><a id="public-link" href="#public-section" hidden>Публичный доступ</a><a href="#settings-section">Запуск</a><a id="config-link" href="#config-section">Конфигурация</a><a id="update-link" href="#update-section" hidden>Обновление</a><a href="#backup-section">Копии</a></nav>
+<nav class="workspace-nav" aria-label="Разделы рабочего пространства"><a href="#monitor-section">Мониторинг</a><a id="public-link" href="#public-section" hidden>Публичный доступ</a><a href="#settings-section">Запуск</a><a id="addons-link" href="#addons-section" hidden>Моды и плагины</a><a id="config-link" href="#config-section">Конфигурация</a><a id="update-link" href="#update-section" hidden>Обновление</a><a href="#backup-section">Копии</a></nav>
 <section class="dialog-section" id="monitor-section">
 <div class="panel-head"><h3>Мониторинг</h3><span class="badge" id="monitor-time">Ожидание данных</span></div>
 <div class="workspace-metrics">
@@ -133,6 +133,7 @@ small.note{color:#747474;font-size:11px}details[open] summary{margin-bottom:20px
 <fieldset id="edit-fields">
 <label>Название<input name="name" required maxlength="128"></label>
 <label>Игра<select name="game"><option value="minecraft">Minecraft Java</option><option value="cs2">Counter-Strike 2</option><option value="custom">Пользовательский процесс</option></select></label>
+<label id="profile-label">Профиль Minecraft<select name="minecraft_profile"><option value="">Не указан / прежняя установка</option><option value="vanilla">Vanilla</option><option value="paper">Paper</option><option value="fabric">Fabric</option></select></label>
 <label class="wide">Исполняемый файл (абсолютный путь)<input name="executable" required></label>
 <label class="wide">Рабочая папка<input name="directory" required></label>
 <label class="wide">Аргументы (по одному на строку)<textarea name="args" rows="4"></textarea></label>
@@ -151,6 +152,10 @@ small.note{color:#747474;font-size:11px}details[open] summary{margin-bottom:20px
 </form>
 <p class="help">Проверка порта не меняет игровые настройки. Превышение времени остановки вызывает только предупреждение. Удаление записи сохраняет все файлы.</p>
 </div>
+<section class="dialog-section" id="addons-section" hidden>
+<div class="panel-head"><h3>Моды и плагины</h3><button type="button" id="addons-refresh">Обновить список</button></div>
+<p class="help">Для уже установленного Paper или Fabric выберите профиль в параметрах запуска. Hostforge не устанавливает ядро и не проверяет совместимость JAR. Используйте только доверенные дополнения. Отключение добавляет суффикс .disabled; данные дополнений не удаляются. Перед изменениями создайте копию.</p>
+<p id="addons-status" class="help" role="status"></p><div id="addons-list"></div></section>
 <section class="dialog-section" id="config-section">
 <div class="panel-head"><h3>Игровая конфигурация</h3><button id="reload-config" type="button">Загрузить заново</button></div>
 <div class="editor">
@@ -308,6 +313,7 @@ async function openManager(s){
  $('manager-error').textContent='';
  $('backup-job').replaceChildren();$('backup-list').replaceChildren();
  const fields=$('edit-form').elements;
+ fields.minecraft_profile.value=s.minecraft_profile||'';$('profile-label').hidden=s.game!=='minecraft';$('addons-list').replaceChildren();$('addons-status').textContent='Нажмите «Обновить список».';
  for(const key of ['name','game','executable','directory','port','restart_policy','restart_limit','restart_delay','stop_timeout','backup_directory','backup_interval','backup_keep'])fields[key].value=s[key]??(['port','backup_interval','backup_keep'].includes(key)?0:'');
  fields.args.value=(s.args||[]).join('\n');
  $('config-section').hidden=s.game==='custom';
@@ -398,6 +404,8 @@ async function refreshManager(){
  const ident=managed,epoch=managerEpoch,s=currentServers.find(x=>x.id===ident);
  if(!s||!ident)return;
  renderPublicState(s);
+ const hasAddons=s.game==='minecraft'&&['paper','fabric'].includes(s.minecraft_profile);$('addons-section').hidden=$('addons-link').hidden=!hasAddons;
+ for(const b of $('addons-list').querySelectorAll('button'))b.disabled=busy(s)||b.dataset.allowed!=='true';
  if(managerVersion!==(s.version||'')||managerArgs!==JSON.stringify(s.args||[])){
   managerVersion=s.version||'';managerArgs=JSON.stringify(s.args||[]);
   $('edit-form').elements.args.value=(s.args||[]).join('\n');
@@ -545,17 +553,25 @@ $('cs2-stage-button').onclick=()=>run(async()=>{
  await api('servers/'+managed+'/stage-cs2','POST',{name,tool,port,consent});
  $('manager').close();await refresh();$('install-panel').scrollIntoView({block:'start'});
 });
+$('edit-form').elements.game.onchange=()=>{$('profile-label').hidden=$('edit-form').elements.game.value!=='minecraft';};
 $('edit-form').onsubmit=event=>{
  event.preventDefault();if(configDirty()||configSaving||configLoading){$('manager-error').textContent='Сохраните или загрузите заново игровую конфигурацию перед изменением параметров запуска.';return;}const ident=managed,data=Object.fromEntries(new FormData(event.target));
  data.args=data.args.split(/\r?\n/).filter(Boolean);
+ if(data.game!=='minecraft')data.minecraft_profile='';
  for(const k of ['port','restart_limit','restart_delay','stop_timeout','backup_interval','backup_keep'])data[k]=Number(data[k]);
- run(async()=>{const previous=currentServers.find(s=>s.id===ident);if(data.backup_keep>0&&data.backup_keep!==(previous?.backup_keep||0)&&!confirm('Включить ротацию? После следующей успешной автоматической копии старые автоматические архивы сверх лимита будут удалены.'))return;const epoch=managerEpoch;await api('servers/'+ident,'PUT',data);if(epoch!==managerEpoch)return;$('manage-title').textContent=data.name;configDoc=null;configBaseline='';$('config-text').value='';$('config-section').hidden=data.game==='custom';$('config-link').hidden=data.game==='custom';$('config-confirm-label').hidden=data.game!=='minecraft';$('config-path').textContent='';$('config-status').textContent='';$('config-warnings').hidden=true;updateConfigControls();await refresh();if(data.game!=='custom')await loadConfig();});
+ run(async()=>{const previous=currentServers.find(s=>s.id===ident);if((data.minecraft_profile||'')!==(previous?.minecraft_profile||'')&&!confirm('Изменить объявленный профиль? Ядро и аргументы запуска не заменяются. Для Paper/Fabric ванильное обновление будет отключено.'))return;if(data.backup_keep>0&&data.backup_keep!==(previous?.backup_keep||0)&&!confirm('Включить ротацию? После следующей успешной автоматической копии старые автоматические архивы сверх лимита будут удалены.'))return;const epoch=managerEpoch;await api('servers/'+ident,'PUT',data);if(epoch!==managerEpoch)return;$('manage-title').textContent=data.name;$('addons-list').replaceChildren();$('addons-status').textContent='Нажмите «Обновить список».';configDoc=null;configBaseline='';$('config-text').value='';$('config-section').hidden=data.game==='custom';$('config-link').hidden=data.game==='custom';$('config-confirm-label').hidden=data.game!=='minecraft';$('config-path').textContent='';$('config-status').textContent='';$('config-warnings').hidden=true;updateConfigControls();await refresh();if(data.game!=='custom')await loadConfig();});
 };
 $('delete-record').onclick=()=>run(async()=>{
  if(!allowClose())return;
  if(!confirm('Удалить запись сервера? Игровые файлы, журналы и резервные копии останутся на диске.'))return;
  await api('servers/'+managed,'DELETE');managed=null;$('manager').close();await refresh();
 });
+function showAddons(data,ident,epoch){
+ if(epoch!==managerEpoch||ident!==managed)return;
+ $('addons-list').replaceChildren();$('addons-status').textContent=data.missing?'Папка '+data.folder+' ещё не существует. Установите ядро вручную.':data.folder+' · JAR: '+data.entries.length+' · прочие элементы: '+data.skipped;
+ for(const entry of data.entries){const line=el('div',undefined,'backup-item'),desc=el('div');desc.append(el('strong',entry.name),el('small',(entry.enabled?'Включён':'Отключён')+' · '+mib(entry.bytes)+' МиБ'+(entry.conflict?' · конфликт имён':'')));const button=action(entry.enabled?'Отключить':'Включить',async()=>{if(ident!==managed||epoch!==managerEpoch)return;if(!confirm('Изменить состояние '+entry.name+'? Убедитесь, что сервер остановлен и дополнение совместимо.'))return;const next=await api('servers/'+ident+'/addons','POST',{name:entry.name,enable:!entry.enabled,confirm:true});showAddons(next,ident,epoch);});button.dataset.allowed=String(data.editable&&!entry.conflict);button.disabled=!data.editable||entry.conflict||busy(currentServers.find(s=>s.id===ident)||{});line.append(desc,button);$('addons-list').append(line);}
+}
+$('addons-refresh').onclick=()=>run(async()=>{const ident=managed,epoch=managerEpoch;if(!ident)return;const data=await api('servers/'+ident+'/addons');showAddons(data,ident,epoch);});
 $('diag-export').onclick=()=>run(async()=>{
  const ident=managed;if(!ident)return;
  const data=await api('servers/'+ident+'/diagnostics','POST',{platform:$('diag-platform').checked,state:$('diag-state').checked,archives:$('diag-archives').checked});

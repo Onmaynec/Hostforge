@@ -513,6 +513,7 @@ func (a *App) installMinecraft(ctx context.Context, job *InstallJob, req Install
 	if err:=createInitialFile(s.Directory,"eula.txt","eula=true\n");err!=nil { return err }
 	if err:=createInitialFile(s.Directory,"server.properties",fmt.Sprintf("server-port=%d\nonline-mode=true\nenable-rcon=false\nprevent-proxy-connections=false\n",req.Port));err!=nil { return err }
 	s.Executable,s.Version=java,version
+	s.MinecraftProfile="vanilla"
 	s.Args=[]string{fmt.Sprintf("-Xmx%dM",req.Memory),"-jar","server.jar","nogui"}
 	return nil
 }

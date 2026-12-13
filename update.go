@@ -33,7 +33,7 @@ func jarName(args []string) string {
 }
 
 func (a *App) managedMinecraft(s Server) bool {
-	if s.Game!="minecraft" || s.Version=="" || !validID(s.ID) || jarIndex(s.Args)<0 { return false }
+	if s.Game!="minecraft" || (s.MinecraftProfile!="" && s.MinecraftProfile!="vanilla") || s.Version=="" || !validID(s.ID) || jarIndex(s.Args)<0 { return false }
 	expected:=filepath.Join(a.root,"installations",s.ID)
 	if filepath.Clean(s.Directory)!=expected { return false }
 	st,err:=os.Lstat(expected)
