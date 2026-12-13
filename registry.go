@@ -127,7 +127,7 @@ func (a *App) loadRegistry() error {
 }
 
 func (a *App) busy(s Server) bool {
-	if a.running[s.ID] != nil || a.restarts[s.ID] != nil {
+	if a.running[s.ID] != nil || a.restarts[s.ID] != nil || a.recoveryState(s).Blocked {
 		return true
 	}
 	for _,job:=range a.jobs {
@@ -143,6 +143,7 @@ func (a *App) registryAPI(w http.ResponseWriter, r *http.Request) {
 		type item struct {
 			Server
             PublicStatus PublicState `json:"public_status"`
+			Recovery RecoveryState `json:"recovery"`
 			Running bool `json:"running"`
 			Stopping bool `json:"stopping"`
 			StopOverdue bool `json:"stop_overdue"`
@@ -160,7 +161,7 @@ func (a *App) registryAPI(w http.ResponseWriter, r *http.Request) {
 		}
 		out := []item{}
 		for _, s := range a.servers {
-			it := item{Server: defaults(s), LastExit: a.lastExit[s.ID]}
+			it := item{Server: defaults(s), LastExit: a.lastExit[s.ID], Recovery:a.recoveryState(s)}
 			if rt := a.running[s.ID]; rt != nil {
 				it.Running, it.Stopping, it.PID = true, rt.stopping, rt.cmd.Process.Pid
 				it.StopOverdue = rt.stopping && !rt.deadline.IsZero() && time.Now().After(rt.deadline)

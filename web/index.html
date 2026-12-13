@@ -47,7 +47,7 @@ small.note{color:#747474;font-size:11px}details[open] summary{margin-bottom:20px
 </head>
 <body>
 <div class="shell">
-<aside><div class="logo"><span>H</span>HOSTFORGE</div><div class="nav">Управление серверами</div><div class="side-links"><a href="#servers-panel">Серверы</a><a href="#install-panel">Установка</a><a href="#console-panel">Консоль</a></div><div class="foot">ЛОКАЛЬНЫЙ УЗЕЛ<br>127.0.0.1:8788<br>ВЕРСИЯ 0.9.0</div></aside>
+<aside><div class="logo"><span>H</span>HOSTFORGE</div><div class="nav">Управление серверами</div><div class="side-links"><a href="#servers-panel">Серверы</a><a href="#install-panel">Установка</a><a href="#console-panel">Консоль</a></div><div class="foot">ЛОКАЛЬНЫЙ УЗЕЛ<br>127.0.0.1:8788<br>ВЕРСИЯ 0.10.0</div></aside>
 <main>
 <div class="kicker">Инфраструктура / Обзор</div>
 <h1>Управление серверами</h1>
@@ -227,11 +227,13 @@ function renderServers(list){
   if(s.public_status?.enabled)title.append(el('small','Публичный шлюз открыт'));
   if(s.last_exit)title.append(el('small',s.last_exit,'last-exit'));
   if(s.pid)title.append(el('small','PID '+s.pid+' · '+(s.supervision||'основной процесс')));
+  if(s.recovery?.blocked)title.append(el('small',(recoveryNames[s.recovery.state]||'Требуется проверка')+(s.recovery.pid?' · PID '+s.recovery.pid:'')+' · Проверьте связанные процессы вручную'));
   if(s.restart_attempt)title.append(el('small','Попытка '+s.restart_attempt+' / '+s.restart_limit));
   const game=el('small',nameOf(gameNames,s.game)+(s.version?' / '+s.version:''),'game');
-  const status=el('span',s.stop_overdue?'Остановка затянулась':s.stopping?'Остановка…':s.restarting?'Ожидает перезапуска':s.update_busy?'Обновление':s.backup_busy?'Операция с файлами':s.running?'● Работает':'○ Остановлен','badge'+(s.running?' live':''));
+  const status=el('span',s.stop_overdue?'Остановка затянулась':s.stopping?'Остановка…':s.restarting?'Ожидает перезапуска':s.update_busy?'Обновление':s.backup_busy?'Операция с файлами':s.recovery?.blocked?'Требуется проверка':s.running?'● Работает':'○ Остановлен','badge'+(s.running?' live':''));
   const actions=el('div',undefined,'actions');
   if(!busy(s))actions.append(action('Запустить',async()=>{await api('servers/'+s.id+'/start','POST');await refresh();}));
+  if(s.recovery?.blocked&&s.recovery.state!=='candidate')actions.append(action('Подтвердить остановку',async()=>{if(confirm('Вы вручную проверили завершение всех связанных процессов, включая дочерние? Это только снимет блокировку, процессы не будут завершены.')){await api('servers/'+s.id+'/recovery','POST',{confirm_stopped:true});await refresh();}}));
   if(s.restarting)actions.append(action('Отменить перезапуск',async()=>{await api('servers/'+s.id+'/stop','POST');await refresh();}));
   if(s.running){
    if(s.game!=='custom'&&!s.stopping)actions.append(action('Остановить',async()=>{await api('servers/'+s.id+'/stop','POST');await refresh();}));
@@ -297,7 +299,8 @@ async function refreshLogs(){
  if($('logs').textContent!==data.log)$('logs').textContent=data.log;
 }
 $('logarchive').onchange=()=>run(refreshLogs);
-function busy(s){return s.running||s.restarting||s.backup_busy||s.update_busy;}
+function busy(s){return s.running||s.restarting||s.backup_busy||s.update_busy||!!s.recovery?.blocked;}
+const recoveryNames={candidate:'Обнаружен возможный оставшийся процесс',absent:'Прежний PID не найден',different:'Идентичность PID изменилась',unknown:'Идентичность процесса не подтверждена',unavailable:'Запись процесса недоступна'};
 async function openManager(s){
  managed=s.id;backupSnapshot='';monitorHistorySnapshot='';managerEpoch++;$('cs2-stage-name').value=s.name.length<100?s.name+' — копия':s.name;$('cs2-stage-tool').value='';$('cs2-stage-port').value=s.port||27015;$('cs2-stage-consent').checked=false;managerVersion=s.version||'';managerArgs=JSON.stringify(s.args||[]);$('update-version').replaceChildren(new Option('Последняя стабильная','latest'));configDoc=null;configBaseline='';configLoading=false;configSaving=false;
  publicBusy=false;publicResultKey='';publicCheckEpoch++;setPublicInputs(s);$('public-check-result').textContent='';renderPublicState(s);
@@ -406,7 +409,7 @@ async function refreshManager(){
  $('update-server').disabled=busy(s);$('rollback-server').disabled=busy(s);
  $('edit-fields').disabled=busy(s);
  $('create-backup').disabled=busy(s);
- $('manage-state').textContent=busy(s)?'Остановите сервер и дождитесь завершения операций с файлами перед изменением настроек.':'Сервер остановлен — доступны настройки запуска и операции с файлами.';
+ $('manage-state').textContent=s.recovery?.blocked?'Требуется ручная проверка оставшихся процессов. Действия заблокированы; подтверждение доступно в списке серверов.':busy(s)?'Остановите сервер и дождитесь завершения операций с файлами перед изменением настроек.':'Сервер остановлен — доступны настройки запуска и операции с файлами.';
  updateConfigControls();
  const [data]=await Promise.all([api('servers/'+ident+'/backups'),refreshMonitor(ident,epoch)]);
  if(epoch!==managerEpoch)return;
