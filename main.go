@@ -29,6 +29,7 @@ type Server struct {
 	Directory          string   `json:"directory"`
 	Port               int      `json:"port,omitempty"`
 	Version            string   `json:"version,omitempty"`
+	MinecraftProfile string `json:"minecraft_profile,omitempty"`
 	PreviousJar string `json:"previous_jar,omitempty"`
 	PreviousVersion string `json:"previous_version,omitempty"`
 	RestartPolicy      string   `json:"restart_policy,omitempty"`
@@ -171,6 +172,8 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) {
 			a.updateAPI(w,r,i,parts[1])
 		case "config":
 			a.configAPI(w, r, s)
+		case "addons":
+			a.addonsAPI(w,r,s)
 		case "recovery":
 			a.recoveryAPI(w,r,s)
 		case "diagnostics":
