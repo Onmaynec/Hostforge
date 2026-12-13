@@ -10,6 +10,7 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+	"time"
 	"unicode/utf8"
 )
 
@@ -106,29 +107,33 @@ func verifyArchive(z *zip.Reader, progress func(int64, int)) error {
 	return nil
 }
 
-func (a *App) verifyBackup(source string, progress func(int64, int)) error {
+func (a *App) verifyBackup(source string, progress func(int64, int)) (error,error) {
 	root, err := a.openBackupRoot(filepath.Base(filepath.Dir(source)))
-	if err != nil { return err }
+	if err != nil { return err,nil }
 	defer root.Close()
 	name := filepath.Base(source)
+	ident:=archiveID(name)
+	if !validID(ident) { return errors.New("Неверный идентификатор архива"),nil }
 	before, err := root.Lstat(name)
-	if err != nil { return err }
-	if !before.Mode().IsRegular() { return errors.New("Ожидался обычный ZIP-файл") }
+	if err != nil { return err,nil }
+	if !before.Mode().IsRegular() { return errors.New("Ожидался обычный ZIP-файл"),nil }
 	f, err := root.Open(name)
-	if err != nil { return err }
+	if err != nil { return err,nil }
 	defer f.Close()
 	opened, err := f.Stat()
-	if err != nil { return err }
+	if err != nil { return err,nil }
 	if !os.SameFile(before, opened) || before.Size() != opened.Size() || !before.ModTime().Equal(opened.ModTime()) {
-		return errors.New("Архив изменился перед проверкой")
+		return errors.New("Архив изменился перед проверкой"),nil
 	}
-	z, err := zip.NewReader(f, opened.Size())
-	if err != nil { return err }
-	if err := verifyArchive(z, progress); err != nil { return err }
+	z, checkErr := zip.NewReader(f, opened.Size())
+	if checkErr == nil { checkErr=verifyArchive(z, progress) }
 	after, err := root.Lstat(name)
-	if err != nil { return err }
+	if err != nil { return err,nil }
 	if !after.Mode().IsRegular() || !os.SameFile(opened, after) || opened.Size() != after.Size() || !opened.ModTime().Equal(after.ModTime()) {
-		return errors.New("Архив изменился во время проверки")
+		return errors.New("Архив изменился во время проверки"),nil
 	}
-	return nil
+	result:="passed"
+	if checkErr!=nil { result="failed" }
+	h:=ArchiveHealth{Schema:1,Result:result,CheckedAt:time.Now().UTC(),Size:opened.Size(),Modified:opened.ModTime().UTC()}
+	return checkErr,writeArchiveHealth(root,ident,h)
 }

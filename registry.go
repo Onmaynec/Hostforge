@@ -46,6 +46,7 @@ func validateRecord(s *Server, checkFiles bool) error {
 	if s.Game != "minecraft" && s.Game != "cs2" && s.Game != "custom" {
 		return errors.New("Неподдерживаемая игра")
 	}
+	if !validMinecraftProfile(*s) { return errors.New("Недопустимый профиль Minecraft") }
 	if s.RestartPolicy != "never" && s.RestartPolicy != "on-failure" && s.RestartPolicy != "always" {
 		return errors.New("Недопустимая политика перезапуска")
 	}
@@ -127,7 +128,7 @@ func (a *App) loadRegistry() error {
 }
 
 func (a *App) busy(s Server) bool {
-	if a.running[s.ID] != nil || a.restarts[s.ID] != nil {
+	if a.running[s.ID] != nil || a.restarts[s.ID] != nil || a.recoveryState(s).Blocked {
 		return true
 	}
 	for _,job:=range a.jobs {
@@ -143,6 +144,7 @@ func (a *App) registryAPI(w http.ResponseWriter, r *http.Request) {
 		type item struct {
 			Server
             PublicStatus PublicState `json:"public_status"`
+			Recovery RecoveryState `json:"recovery"`
 			Running bool `json:"running"`
 			Stopping bool `json:"stopping"`
 			StopOverdue bool `json:"stop_overdue"`
@@ -160,7 +162,7 @@ func (a *App) registryAPI(w http.ResponseWriter, r *http.Request) {
 		}
 		out := []item{}
 		for _, s := range a.servers {
-			it := item{Server: defaults(s), LastExit: a.lastExit[s.ID]}
+			it := item{Server: defaults(s), LastExit: a.lastExit[s.ID], Recovery:a.recoveryState(s)}
 			if rt := a.running[s.ID]; rt != nil {
 				it.Running, it.Stopping, it.PID = true, rt.stopping, rt.cmd.Process.Pid
 				it.StopOverdue = rt.stopping && !rt.deadline.IsZero() && time.Now().After(rt.deadline)
@@ -227,12 +229,15 @@ func (a *App) recordAPI(w http.ResponseWriter, r *http.Request, i int) {
 		}
 		s.ID, s.Version = old.ID, old.Version
         s.Public=old.Public
-        if old.Public!=nil && (s.Game!=old.Game || s.Port!=old.Port || s.Directory!=old.Directory || s.Executable!=old.Executable || strings.Join(s.Args,"\x00")!=strings.Join(old.Args,"\x00")) {
+        if old.Public!=nil && (s.MinecraftProfile!=old.MinecraftProfile || s.Game!=old.Game || s.Port!=old.Port || s.Directory!=old.Directory || s.Executable!=old.Executable || strings.Join(s.Args,"\x00")!=strings.Join(old.Args,"\x00")) {
             http.Error(w,"Сначала отключите внешний туннель и сбросьте привязку публичного шлюза",409);return
         }
         if err:=publicPortConflict(a.servers,s);err!=nil { http.Error(w,err.Error(),409);return }
 		setBackupSchedule(&s, defaults(old), time.Now())
 		s.PreviousJar,s.PreviousVersion=old.PreviousJar,old.PreviousVersion
+		if s.MinecraftProfile != old.MinecraftProfile && (s.MinecraftProfile=="paper" || s.MinecraftProfile=="fabric" || old.MinecraftProfile=="paper" || old.MinecraftProfile=="fabric") {
+			s.Version,s.PreviousJar,s.PreviousVersion = "","",""
+		}
 		if s.Game != old.Game || (s.Game != "minecraft" && s.Executable != old.Executable) || s.Directory != old.Directory || jarName(s.Args)!=jarName(old.Args) {
 			s.Version,s.PreviousJar,s.PreviousVersion = "","",""
 		}

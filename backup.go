@@ -39,6 +39,8 @@ type BackupFile struct {
 	Size int64 `json:"size"`
 	Created string `json:"created"`
 	Automatic bool `json:"automatic,omitempty"`
+	Health string `json:"health"`
+	LastCheck *ArchiveHealth `json:"last_check,omitempty"`
 }
 
 func canonicalPath(path string) (string,error) {
@@ -99,7 +101,7 @@ func (a *App) storageConflict(s Server) bool {
 			continue
 		}
 		other = defaults(other)
-		if a.running[other.ID] != nil || a.restarts[other.ID] != nil {
+		if a.running[other.ID] != nil || a.restarts[other.ID] != nil || a.recoveryState(other).Blocked {
 			if overlap(s.BackupDirectory, other.Directory) || overlap(s.BackupDirectory, other.BackupDirectory) {
 				return true
 			}
@@ -120,7 +122,7 @@ func (a *App) launchConflict(s Server) bool {
 		}
 	}
 	for _, other := range a.servers {
-		if other.ID != s.ID && (a.running[other.ID] != nil || a.restarts[other.ID] != nil) && overlap(s.Directory, other.Directory) {
+		if other.ID != s.ID && (a.running[other.ID] != nil || a.restarts[other.ID] != nil || a.recoveryState(other).Blocked) && overlap(s.Directory, other.Directory) {
 			return true
 		}
 	}
@@ -153,7 +155,10 @@ func (a *App) backupList(s Server) ([]BackupFile, error) {
 		if err != nil || !info.Mode().IsRegular() {
 			continue
 		}
-		files=append(files,BackupFile{ID:ident,Path:filepath.Join(dir,entry.Name()),Size:info.Size(),Created:info.ModTime().UTC().Format(time.RFC3339Nano),Automatic:rootErr==nil && isAutomatic(root,ident)})
+		health:="unavailable"
+		var last *ArchiveHealth
+		if rootErr==nil { health,last=archiveHealth(root,ident,info) }
+		files=append(files,BackupFile{ID:ident,Path:filepath.Join(dir,entry.Name()),Size:info.Size(),Created:info.ModTime().UTC().Format(time.RFC3339Nano),Automatic:rootErr==nil && isAutomatic(root,ident),Health:health,LastCheck:last})
 	}
 	sort.Slice(files,func(i,j int)bool{
 		a,_:=time.Parse(time.RFC3339Nano,files[i].Created)
@@ -248,17 +253,18 @@ func (a *App) runBackup(job *BackupJob, source, dest string) {
 		job.Bytes, job.Files = bytes, files
 		a.mu.Unlock()
 	}
-	var err error
+	var err, healthErr error
 	if job.Kind == "backup" {
 		err = createBackup(source,dest,progress)
 	} else if job.Kind == "verify" {
-		err = a.verifyBackup(source,progress)
+		err, healthErr = a.verifyBackup(source,progress)
 	} else {
 		err = restoreBackup(source,dest,progress)
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	job.FinishedAt = time.Now().UTC().Format(time.RFC3339Nano)
+	if healthErr!=nil { job.Warning="Результат проверки не сохранён: "+healthErr.Error() }
 	if err != nil {
 		job.State, job.Error = "failed", "Ошибка операции с файлами: "+err.Error()
 		if job.Automatic {
