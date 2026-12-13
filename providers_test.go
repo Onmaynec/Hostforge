@@ -1,7 +1,15 @@
 package main
 
 import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
 	"net/url"
 	"strings"
 	"testing"
@@ -27,4 +35,24 @@ func TestProviderURLAndMarket(t *testing.T){
 	if err!=nil||u.Query().Get("query")!="test & query"||!strings.Contains(u.Query().Get("facets"),"categories:fabric"){t.Fatal(location,err)}
 	if _,err:=marketQuery("fabric","../bad","");err==nil {t.Fatal("unsafe version")}
 	if resumableInstall(InstallRequest{Game:"minecraft",Profile:"paper"}) {t.Fatal("unsafe resume")}
+}
+
+type coreFixtureTransport struct { data []byte }
+func (f coreFixtureTransport) RoundTrip(r *http.Request)(*http.Response,error){
+	return &http.Response{StatusCode:200,ContentLength:int64(len(f.data)),Body:io.NopCloser(bytes.NewReader(f.data)),Header:make(http.Header),Request:r},nil
+}
+func TestCoreDownloadIntegrity(t *testing.T){
+	dir:=t.TempDir()
+	data:=[]byte("fixture-core")
+	hash:=sha256.Sum256(data)
+	client:=&http.Client{Transport:coreFixtureTransport{data}}
+	item:=coreDownload{URL:"https://fill-data.papermc.io/fixture",Size:int64(len(data)),SHA256:hex.EncodeToString(hash[:])}
+	progress:=func(int64,int64){}
+	bad:=item;bad.SHA256=strings.Repeat("0",64)
+	if _,err:=downloadCore(context.Background(),client,bad,dir,"paper.jar",progress);err==nil{t.Fatal("wrong digest accepted")}
+	if _,err:=os.Stat(filepath.Join(dir,"paper.jar"));!os.IsNotExist(err){t.Fatal("failed download published",err)}
+	if got,err:=downloadCore(context.Background(),client,item,dir,"paper.jar",progress);err!=nil||got!=item.SHA256{t.Fatal(got,err)}
+	if _,err:=downloadCore(context.Background(),client,item,dir,"paper.jar",progress);err==nil{t.Fatal("overwrote file")}
+	got,err:=os.ReadFile(filepath.Join(dir,"paper.jar"))
+	if err!=nil||!bytes.Equal(got,data){t.Fatal(string(got),err)}
 }
