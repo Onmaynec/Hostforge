@@ -116,6 +116,7 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Hostforge завершает работу", 409)
 		return
 	}
+	if strings.HasPrefix(r.URL.Path,"/api/servers/") && strings.HasSuffix(r.URL.Path,"/market-extension") { a.extensionAPI(w,r);return }
 	if r.URL.Path == "/api/marketplace/search" { a.marketplaceAPI(w,r);return }
 	if r.URL.Path == "/api/install" || strings.HasPrefix(r.URL.Path, "/api/install/") || r.URL.Path == "/api/minecraft/versions" {
 		a.installAPI(w, r)
