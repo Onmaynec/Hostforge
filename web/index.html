@@ -47,7 +47,7 @@ small.note{color:#747474;font-size:11px}details[open] summary{margin-bottom:20px
 </head>
 <body>
 <div class="shell">
-<aside><div class="logo"><span>H</span>HOSTFORGE</div><div class="nav">Управление серверами</div><div class="side-links"><a href="#servers-panel">Серверы</a><a href="#install-panel">Установка</a><a href="#console-panel">Консоль</a></div><div class="foot">ЛОКАЛЬНЫЙ УЗЕЛ<br>127.0.0.1:8788<br>ВЕРСИЯ 0.11.0</div></aside>
+<aside><div class="logo"><span>H</span>HOSTFORGE</div><div class="nav">Управление серверами</div><div class="side-links"><a href="#servers-panel">Серверы</a><a href="#install-panel">Установка</a><a href="#console-panel">Консоль</a></div><div class="foot">ЛОКАЛЬНЫЙ УЗЕЛ<br>127.0.0.1:8788<br>ВЕРСИЯ 0.12.0</div></aside>
 <main>
 <div class="kicker">Инфраструктура / Обзор</div>
 <h1>Управление серверами</h1>
@@ -66,6 +66,7 @@ small.note{color:#747474;font-size:11px}details[open] summary{margin-bottom:20px
 <form id="installer">
 <label>Название<input name="name" maxlength="128" placeholder="Сервер на выходные" required></label>
 <label>Игра<select name="game" id="installgame"><option value="minecraft">Minecraft Java</option><option value="cs2">Counter-Strike 2</option></select></label>
+<label id="install-profile-field">Ядро Minecraft<select name="profile" id="install-profile"><option value="vanilla">Vanilla</option><option value="paper">Paper (стабильная сборка)</option><option value="fabric">Fabric (стабильный launcher)</option></select></label>
 <label id="versionfield">Версия<select name="version" id="versions"><option value="latest">Последняя стабильная</option></select><span><button type="button" id="loadversions">Загрузить список версий</button></span></label>
 <label id="memoryfield">Лимит памяти (МиБ)<input type="number" name="memory" min="512" max="65536" step="1" value="2048"></label>
 <label class="wide" id="toolfield"><span id="toolcaption">Исполняемый файл Java (необязательный абсолютный путь)</span><input name="tool" placeholder="Автоматический поиск в PATH"></label>
@@ -154,8 +155,9 @@ small.note{color:#747474;font-size:11px}details[open] summary{margin-bottom:20px
 </div>
 <section class="dialog-section" id="addons-section" hidden>
 <div class="panel-head"><h3>Моды и плагины</h3><button type="button" id="addons-refresh">Обновить список</button></div>
-<p class="help">Для уже установленного Paper или Fabric выберите профиль в параметрах запуска. Hostforge не устанавливает ядро и не проверяет совместимость JAR. Используйте только доверенные дополнения. Отключение добавляет суффикс .disabled; данные дополнений не удаляются. Перед изменениями создайте копию.</p>
-<p id="addons-status" class="help" role="status"></p><div id="addons-list"></div></section>
+<p class="help">Для уже установленного Paper или Fabric выберите профиль в параметрах запуска. Hostforge не проверяет совместимость локальных JAR. Используйте только доверенные дополнения. Отключение добавляет суффикс .disabled; данные дополнений не удаляются. Перед изменениями создайте копию.</p>
+<p id="addons-status" class="help" role="status"></p><div id="addons-list"></div>
+<details><summary>Каталог Modrinth</summary><p class="help">Поиск по заявленным ядру и версии; это не гарантия совместимости. Загрузка и установка вручную через страницу проекта.</p><label>Точная версия Minecraft<input id="market-version" maxlength="64" placeholder="1.21.1"></label><label>Поиск<input id="market-query" maxlength="100"></label><button type="button" id="market-search">Найти дополнения</button><p class="help" id="market-status" role="status"></p><div id="market-results"></div></details></section>
 <section class="dialog-section" id="config-section">
 <div class="panel-head"><h3>Игровая конфигурация</h3><button id="reload-config" type="button">Загрузить заново</button></div>
 <div class="editor">
@@ -313,6 +315,7 @@ async function openManager(s){
  $('manager-error').textContent='';
  $('backup-job').replaceChildren();$('backup-list').replaceChildren();
  const fields=$('edit-form').elements;
+ $('market-version').value=s.version||'';$('market-query').value='';$('market-status').textContent='';$('market-results').replaceChildren();
  fields.minecraft_profile.value=s.minecraft_profile||'';$('profile-label').hidden=s.game!=='minecraft';$('addons-list').replaceChildren();$('addons-status').textContent='Нажмите «Обновить список».';
  for(const key of ['name','game','executable','directory','port','restart_policy','restart_limit','restart_delay','stop_timeout','backup_directory','backup_interval','backup_keep'])fields[key].value=s[key]??(['port','backup_interval','backup_keep'].includes(key)?0:'');
  fields.args.value=(s.args||[]).join('\n');
@@ -571,6 +574,7 @@ function showAddons(data,ident,epoch){
  $('addons-list').replaceChildren();$('addons-status').textContent=data.missing?'Папка '+data.folder+' ещё не существует. Установите ядро вручную.':data.folder+' · JAR: '+data.entries.length+' · прочие элементы: '+data.skipped;
  for(const entry of data.entries){const line=el('div',undefined,'backup-item'),desc=el('div');desc.append(el('strong',entry.name),el('small',(entry.enabled?'Включён':'Отключён')+' · '+mib(entry.bytes)+' МиБ'+(entry.conflict?' · конфликт имён':'')));const button=action(entry.enabled?'Отключить':'Включить',async()=>{if(ident!==managed||epoch!==managerEpoch)return;if(!confirm('Изменить состояние '+entry.name+'? Убедитесь, что сервер остановлен и дополнение совместимо.'))return;const next=await api('servers/'+ident+'/addons','POST',{name:entry.name,enable:!entry.enabled,confirm:true});showAddons(next,ident,epoch);});button.dataset.allowed=String(data.editable&&!entry.conflict);button.disabled=!data.editable||entry.conflict||busy(currentServers.find(s=>s.id===ident)||{});line.append(desc,button);$('addons-list').append(line);}
 }
+$('market-search').onclick=()=>run(async()=>{const ident=managed,epoch=managerEpoch,s=currentServers.find(x=>x.id===ident);if(!s)return;const params=new URLSearchParams({profile:s.minecraft_profile||'',version:$('market-version').value.trim(),q:$('market-query').value.trim()});$('market-search').disabled=true;$('market-status').textContent='Поиск…';try{const result=await api('marketplace/search?'+params);if(epoch!==managerEpoch)return;$('market-results').replaceChildren();$('market-status').textContent='Найдено: '+result.hits.length;for(const h of result.hits){const row=el('div',undefined,'backup-item'),d=el('div'),link=el('a','Открыть Modrinth');link.href='https://modrinth.com/'+(s.minecraft_profile==='paper'?'plugin':'mod')+'/'+encodeURIComponent(h.slug);link.target='_blank';link.rel='noopener noreferrer';d.append(el('strong',h.title),el('small',h.description));row.append(d,link);$('market-results').append(row);}}catch(e){if(epoch===managerEpoch)$('market-status').textContent=e.message;}finally{$('market-search').disabled=false;}});
 $('addons-refresh').onclick=()=>run(async()=>{const ident=managed,epoch=managerEpoch;if(!ident)return;const data=await api('servers/'+ident+'/addons');showAddons(data,ident,epoch);});
 $('diag-export').onclick=()=>run(async()=>{
  const ident=managed;if(!ident)return;
@@ -584,7 +588,7 @@ $('create-backup').onclick=()=>run(async()=>{
 });
 $('installgame').onchange=()=>{
  const mc=$('installgame').value==='minecraft';
- $('versionfield').hidden=!mc;$('memoryfield').hidden=!mc;
+ $('versionfield').hidden=!mc;$('memoryfield').hidden=!mc;$('install-profile-field').hidden=!mc;$('install-profile').value='vanilla';
  $('toolcaption').textContent=mc?'Исполняемый файл Java (необязательный абсолютный путь)':'Исполняемый файл SteamCMD (необязательный абсолютный путь)';
  $('gamehelp').textContent=mc?'Загружает выбранную ванильную версию с серверов Mojang. Требуется подходящая версия Java.':'Устанавливает приложение 730 через анонимный вход SteamCMD. В Windows SteamCMD можно скачать автоматически, в Linux его нужно установить заранее. Проверьте свободное место на диске.';
  $('installer').elements.port.value=mc?'25565':'27015';
@@ -595,6 +599,7 @@ $('installgame').onchange=()=>{
  if(mc){const privacy=el('a','условия конфиденциальности');privacy.href='https://www.minecraft.net/en-us/privacy';privacy.target='_blank';privacy.rel='noopener noreferrer';consent.append(' и ',privacy);}
  consent.append(mc?' и разрешаю загрузку сервера.':' и разрешаю загрузку SteamCMD и игры.');
 };
+$('install-profile').onchange=()=>{const p=$('install-profile').value;$('gamehelp').textContent=p==='paper'?'Стабильная сборка Paper из Fill API v3 с проверкой SHA-256.':'fabric'===p?'Fabric launcher из официального HTTPS API; независимая контрольная сумма не предоставлена. При первом запуске ядро может загружать зависимости.':'Загружает выбранную ванильную версию с серверов Mojang.';$('installer').elements.consent.checked=false;};
 $('loadversions').onclick=()=>run(async()=>{
  $('loadversions').disabled=true;
  try{const result=await api('minecraft/versions');$('versions').replaceChildren(new Option('Последняя стабильная ('+result.latest+')','latest'),...result.versions.map(v=>new Option(v,v)));}
@@ -602,6 +607,7 @@ $('loadversions').onclick=()=>run(async()=>{
 });
 $('installer').onsubmit=event=>{
  event.preventDefault();const data=Object.fromEntries(new FormData(event.target));
+ if(data.game!=='minecraft')data.profile='';
  data.port=Number(data.port);data.memory=Number(data.memory);data.consent=event.target.elements.consent.checked;
  run(async()=>{const button=$('installbutton');button.disabled=true;try{await api('install','POST',data);event.target.elements.consent.checked=false;await refresh();}catch(error){button.disabled=false;throw error;}});
 };

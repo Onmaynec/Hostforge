@@ -72,7 +72,7 @@ func (a *App) loadJobs() error {
 			for _, s:=range a.servers {
 				if s.ID==ident { j.State,j.Stage,j.ServerID,j.Error="complete","Готов к запуску",ident,"" }
 			}
-			j.Resumable=(j.Game=="minecraft" || j.Game=="cs2") && j.State!="complete"
+			j.Resumable=resumableInstall(j.request) && j.State!="complete"
 		} else if j.Kind=="cs2-stage" && j.Game=="cs2" && validID(j.SourceServerID) {
 			j.Directory=filepath.Join(a.root,"installations",ident)
 			j.SourceDirectory=filepath.Join(a.root,"installations",j.SourceServerID,"server")

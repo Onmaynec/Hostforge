@@ -30,6 +30,7 @@ const maxJarSize = 1024 * 1024 * 1024
 type InstallRequest struct {
 	Name string `json:"name"`
 	Game string `json:"game"`
+	Profile string `json:"profile,omitempty"`
 	Version string `json:"version"`
 	Tool string `json:"tool"`
 	Port int `json:"port"`
@@ -223,10 +224,12 @@ func validateInstall(req *InstallRequest) error {
 	}
 	switch req.Game {
 	case "minecraft":
+		if req.Profile!="" && req.Profile!="vanilla" && req.Profile!="paper" && req.Profile!="fabric" { return errors.New("Неизвестное ядро Minecraft") }
 		if req.Memory < 512 || req.Memory > 65536 || len(req.Version) > 64 || req.Version == "" {
 			return errors.New("Выберите версию и объём памяти от 512 до 65536 МиБ")
 		}
 	case "cs2":
+		if req.Profile!="" { return errors.New("Профиль Minecraft не применяется к CS2") }
 		if runtime.GOOS != "windows" && runtime.GOOS != "linux" {
 			return errors.New("Для установки CS2 требуется Windows или Linux")
 		}
@@ -379,7 +382,7 @@ func (a *App) runInstall(ctx context.Context, job *InstallJob, req InstallReques
 	if err == nil {
 		switch req.Game {
 		case "minecraft":
-			err = a.installMinecraft(ctx, job, req, &s)
+			if req.Profile=="paper" || req.Profile=="fabric" { err=a.installAlternativeMinecraft(ctx,job,req,&s) } else { err = a.installMinecraft(ctx, job, req, &s) }
 		case "cs2":
 			err = a.installCS2(ctx, job, req, &s)
 		}
@@ -387,7 +390,7 @@ func (a *App) runInstall(ctx context.Context, job *InstallJob, req InstallReques
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if ctx.Err()!=nil {
-		job.State,job.Stage,job.Resumable="cancelled","Отменено",(job.Game=="minecraft" || job.Game=="cs2")
+		job.State,job.Stage,job.Resumable="cancelled","Отменено",resumableInstall(req)
 		a.persistJob(job)
 		return
 	}
@@ -403,7 +406,7 @@ func (a *App) runInstall(ctx context.Context, job *InstallJob, req InstallReques
 		if err!=nil { a.servers=a.servers[:len(a.servers)-1] }
 	}
 	if err!=nil {
-		job.State,job.Error,job.Resumable="failed","Ошибка установки: "+err.Error(),(job.Game=="minecraft" || job.Game=="cs2")
+		job.State,job.Error,job.Resumable="failed","Ошибка установки: "+err.Error(),resumableInstall(req)
 	} else {
 		job.State,job.Stage,job.ServerID,job.Resumable="complete","Готов к запуску",s.ID,false
 	}
@@ -519,7 +522,7 @@ func (a *App) installMinecraft(ctx context.Context, job *InstallJob, req Install
 }
 
 func (a *App) resumeInstall(w http.ResponseWriter,r *http.Request,j *InstallJob) {
-	if a.shuttingDown || !j.Resumable || j.Kind!="install" || (j.Game!="minecraft" && j.Game!="cs2") || j.State=="running" || j.State=="cancelling" || j.State=="complete" {
+	if a.shuttingDown || !j.Resumable || !resumableInstall(j.request) || j.Kind!="install" || (j.Game!="minecraft" && j.Game!="cs2") || j.State=="running" || j.State=="cancelling" || j.State=="complete" {
 		http.Error(w,"Продолжение этого задания недоступно",409)
 		return
 	}
