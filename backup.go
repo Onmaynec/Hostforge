@@ -101,7 +101,7 @@ func (a *App) storageConflict(s Server) bool {
 			continue
 		}
 		other = defaults(other)
-		if a.running[other.ID] != nil || a.restarts[other.ID] != nil || a.recoveryState(other).Blocked {
+		if a.running[other.ID] != nil || a.restarts[other.ID] != nil || a.recoveryState(other).Blocked || packagePending(other) {
 			if overlap(s.BackupDirectory, other.Directory) || overlap(s.BackupDirectory, other.BackupDirectory) {
 				return true
 			}
@@ -122,7 +122,7 @@ func (a *App) launchConflict(s Server) bool {
 		}
 	}
 	for _, other := range a.servers {
-		if other.ID != s.ID && (a.running[other.ID] != nil || a.restarts[other.ID] != nil || a.recoveryState(other).Blocked) && overlap(s.Directory, other.Directory) {
+		if other.ID != s.ID && (a.running[other.ID] != nil || a.restarts[other.ID] != nil || a.recoveryState(other).Blocked || packagePending(other)) && overlap(s.Directory, other.Directory) {
 			return true
 		}
 	}

@@ -17,7 +17,7 @@ import (
 	"time"
 )
 
-const providerUA="Onmaynec/Hostforge/0.14.0 (https://github.com/Onmaynec/Hostforge)"
+const providerUA="Onmaynec/Hostforge/0.15.0 (https://github.com/Onmaynec/Hostforge)"
 var providerVersion=regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$`)
 
 func resumableInstall(req InstallRequest) bool {

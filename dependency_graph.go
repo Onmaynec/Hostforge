@@ -2,6 +2,11 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"io"
+	"os"
 	"errors"
 	"fmt"
 	"net/http"
@@ -23,6 +28,7 @@ type dependencyGraph struct {
 	Nodes []graphNode `json:"nodes"`
 	Blockers []string `json:"blockers"`
 	DownloadBytes int64 `json:"download_bytes"`
+	Fingerprint string `json:"fingerprint"`
 }
 type graphFetch func(context.Context,Server,string,string)(extensionPlan,error)
 type installedVersion struct { Version,File,SHA512 string; Size int64; Enabled bool }
@@ -80,9 +86,14 @@ func resolveGraph(ctx context.Context,s Server,project,version string,installed 
 }
 
 func (a *App) dependencyAPI(w http.ResponseWriter,r *http.Request){
-	if r.Method!=http.MethodGet{http.Error(w,"Метод запроса не поддерживается",405);return}
+	if r.Method!=http.MethodGet&&r.Method!=http.MethodPost{http.Error(w,"Метод запроса не поддерживается",405);return}
 	ident:=strings.TrimSuffix(strings.TrimPrefix(r.URL.Path,"/api/servers/"),"/dependency-plan")
 	if !validID(ident){http.Error(w,"Сервер не найден",404);return}
+	var req struct{Project string `json:"project"`; Version string `json:"version"`; Fingerprint string `json:"fingerprint"`; Confirm bool `json:"confirm"`}
+	if r.Method==http.MethodGet{req.Project=r.URL.Query().Get("project");req.Version=r.URL.Query().Get("version")}else{
+		d:=json.NewDecoder(http.MaxBytesReader(w,r.Body,4096));d.DisallowUnknownFields();var extra any
+		if d.Decode(&req)!=nil||d.Decode(&extra)!=io.EOF||!req.Confirm||!marketID.MatchString(req.Version)||len(req.Fingerprint)!=64{http.Error(w,"Подтвердите точный план установки",400);return}
+	}
 	a.mu.Lock()
 	s,ok:=a.extensionSnapshot(ident)
 	if !ok||!extensionProfile(s)||!a.extensionEditable(s){a.mu.Unlock();http.Error(w,"Нужен остановленный Paper/Fabric с известной версией",409);return}
@@ -95,20 +106,44 @@ func (a *App) dependencyAPI(w http.ResponseWriter,r *http.Request){
 	for _,entry:=range lock.Entries{
 		if entry.ProjectID!="" { installed[entry.ProjectID]=installedVersion{Version:entry.VersionID,File:entry.File,SHA512:entry.SHA512,Size:entry.Size,Enabled:entry.State=="verified-enabled"} }
 	}
-	ctx,cancel:=context.WithTimeout(r.Context(),90*time.Second);defer cancel()
-	g,err:=resolveGraph(ctx,s,r.URL.Query().Get("project"),r.URL.Query().Get("version"),installed,fetchExtensionPlan)
+	ctx,cancel:=context.WithTimeout(r.Context(),4*time.Minute);defer cancel()
+	g,err:=resolveGraph(ctx,s,req.Project,req.Version,installed,fetchExtensionPlan)
 	if err!=nil{http.Error(w,err.Error(),409);return}
-	a.mu.Lock();defer a.mu.Unlock()
+	a.mu.Lock()
 	current,ok:=a.extensionSnapshot(ident)
-	if !ok||current.Directory!=s.Directory||current.Version!=s.Version||current.MinecraftProfile!=s.MinecraftProfile||!a.extensionEditable(current){http.Error(w,"Сервер изменился",409);return}
+	if !ok||current.Directory!=s.Directory||current.Version!=s.Version||current.MinecraftProfile!=s.MinecraftProfile||!a.extensionEditable(current){a.mu.Unlock();http.Error(w,"Сервер изменился",409);return}
 	root,missing,err=openAddonRoot(current)
-	if err!=nil||missing{http.Error(w,"Папка дополнений недоступна",409);return}
-	defer root.Close()
+	if err!=nil||missing{a.mu.Unlock();http.Error(w,"Папка дополнений недоступна",409);return}
 	now,err:=buildExtensionLock(root,current)
+	root.Close()
+	a.mu.Unlock()
 	if err!=nil||lock.Fingerprint!=now.Fingerprint{http.Error(w,"Состав сборки изменился; повторите анализ",409);return}
 	occupied:=map[string]bool{}
 	for _,e:=range now.Entries{occupied[strings.ToLower(e.File)]=true}
 	for _,node:=range g.Nodes{if !node.Installed&&occupied[strings.ToLower(node.File)]{g.Blockers=append(g.Blockers,"Имя файла уже занято: "+node.File)}}
 	if !now.Complete{g.Blockers=append(g.Blockers,"Сборка содержит непроверенные или внешние дополнения; совместимость не подтверждена")}
+	data,err:=json.Marshal(g)
+	if err!=nil{http.Error(w,"Ошибка плана",500);return}
+	sum:=sha256.Sum256(append([]byte(now.Fingerprint),data...))
+	g.Fingerprint=hex.EncodeToString(sum[:])
+	if r.Method==http.MethodGet{reply(w,g);return}
+	if len(g.Blockers)>0||g.Fingerprint!=req.Fingerprint||g.DownloadBytes==0{http.Error(w,"План изменился, заблокирован или уже установлен",409);return}
+	staged:=map[string]*os.File{}
+	defer func(){for _,f:=range staged{f.Close();os.Remove(f.Name())}}()
+	for _,node:=range g.Nodes{
+		if node.Installed{continue}
+		f,err:=fetchExtensionFile(ctx,providerClient,node.extensionPlan)
+		if err!=nil{http.Error(w,err.Error(),502);return}
+		staged[node.ProjectID]=f
+	}
+	a.mu.Lock();defer a.mu.Unlock()
+	current,ok=a.extensionSnapshot(ident)
+	if !ok||current.Directory!=s.Directory||current.Version!=s.Version||current.MinecraftProfile!=s.MinecraftProfile||!a.extensionEditable(current)||ctx.Err()!=nil{http.Error(w,"Сервер изменился или занят",409);return}
+	root,missing,err=openAddonRoot(current)
+	if err!=nil||missing{http.Error(w,"Папка дополнений недоступна",409);return}
+	defer root.Close()
+	final,err:=buildExtensionLock(root,current)
+	if err!=nil||final.Fingerprint!=now.Fingerprint{http.Error(w,"Состав сборки изменился",409);return}
+	if err:=commitPackages(root,current,g,staged);err!=nil{http.Error(w,err.Error(),409);return}
 	reply(w,g)
 }

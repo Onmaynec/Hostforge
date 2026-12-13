@@ -175,6 +175,8 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) {
 			a.updateAPI(w,r,i,parts[1])
 		case "config":
 			a.configAPI(w, r, s)
+		case "package-recovery":
+			a.packageRecoveryAPI(w,r,s)
 		case "extension-lock":
 			a.extensionLockAPI(w,r,s)
 		case "addons":
