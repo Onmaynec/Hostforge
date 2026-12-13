@@ -75,7 +75,7 @@ func (a *App) startServer(s Server, attempt int) error {
 	tree, warning := attachProcess(cmd)
 	rec.PID=cmd.Process.Pid
 	if ev,state:=inspectProcess(rec.PID);state=="observed" { rec.Evidence=ev }
-	if err:=a.saveRecovery(s.ID,rec);err!=nil { fmt.Fprintf(l,"\\n[hostforge] Не удалось сохранить идентичность процесса: %v\\n",err) }
+	if err:=a.saveRecovery(s.ID,rec);err!=nil { fmt.Fprintf(l,"\n[hostforge] Не удалось сохранить идентичность процесса: %v\n",err) }
 	rt := &Runtime{publicError:publicError,cmd: cmd, output: l, stdin: stdin, tree: tree, started: time.Now(), attempt: attempt, supervision: tree.label()}
 	if warning != nil {
 		rt.supervision = "Только основной процесс: " + warning.Error()
@@ -151,7 +151,6 @@ func (a *App) processAPI(w http.ResponseWriter, s Server, action string) {
 		reply(w, map[string]bool{"ok": true})
 		return
 	}
-	if a.recoveryState(s).Blocked { http.Error(w,"Оставшийся процесс не управляется Hostforge; проверьте его вручную",409);return }
 	a.disablePublic(s.ID)
     if task := a.restarts[s.ID]; task != nil {
 		task.timer.Stop()
@@ -160,6 +159,7 @@ func (a *App) processAPI(w http.ResponseWriter, s Server, action string) {
 		reply(w, map[string]bool{"ok": true})
 		return
 	}
+	if a.recoveryState(s).Blocked { http.Error(w,"Оставшийся процесс не управляется Hostforge; проверьте его вручную",409);return }
 	if rt := a.running[s.ID]; rt != nil {
 		if action == "force-stop" {
 			rt.stopping = true
