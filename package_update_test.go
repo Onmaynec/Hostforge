@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -31,6 +32,8 @@ func TestUpdateAndHistory(t *testing.T){
 	ids,err:=listHistory(root);if err!=nil||len(ids)!=1{t.Fatal(ids,err)}
 	ident,prev,err:=findPrevious(root,ids,rec.New,"");if err!=nil||!sameReceipt(prev.Old,old){t.Fatal(prev,err)}
 	h,err:=openHistory(root,ident);if err!=nil{t.Fatal(err)};defer h.Close()
+	d,err:=h.Open(".");if err!=nil{t.Fatal(err)};entries,err:=d.ReadDir(-1);d.Close();if err!=nil{t.Fatal(err)}
+	for _,e:=range entries{if strings.HasSuffix(strings.ToLower(e.Name()),".jar"){t.Fatal("archived payload exposed as JAR",e.Name())}}
 	f,err:=h.Open(oldJar);if err!=nil{t.Fatal(err)};defer f.Close()
 	back:=extensionPlan{ProjectID:old.ProjectID,VersionID:old.VersionID,File:old.File,Size:old.Size,SHA512:old.SHA512}
 	rec,err=stageUpdate(root,s,rec.New,back,f);if err!=nil{t.Fatal(err)}

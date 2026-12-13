@@ -19,8 +19,9 @@ import (
 const updateJournal="update.json"
 const historyPrefix=".hostforge-history-"
 const historyLimit=32
-const oldJar="old.jar"
-const newJar="new.jar"
+// Do not expose archived payloads as JARs to recursive mod scanners.
+const oldJar="old.payload"
+const newJar="new.payload"
 const oldMeta="old.json"
 const newMeta="new.json"
 
