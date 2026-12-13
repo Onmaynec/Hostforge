@@ -53,6 +53,8 @@ type addonInventory struct {
 	Missing bool `json:"missing"`
 	Skipped int `json:"skipped"`
 	Entries []addonEntry `json:"entries"`
+	Managed []extensionReceipt `json:"managed"`
+	InvalidRecords int `json:"invalid_records"`
 }
 
 func openAddonRoot(s Server) (*os.Root,bool,error) {
@@ -79,9 +81,18 @@ func inventoryAddons(root *os.Root, out *addonInventory) error {
 	entries,err:=f.ReadDir(addonLimit+1)
 	if err!=nil && err!=io.EOF { return err }
 	if len(entries)>addonLimit { return errors.New("Слишком много элементов в папке дополнений (лимит 2000)") }
+	out.Managed=[]extensionReceipt{}
+	out.InvalidRecords=0
 	names:=map[string]int{}
 	for _,entry:=range entries {
 		name:=entry.Name()
+		if strings.HasPrefix(name,".hostforge-")&&strings.HasSuffix(name,".json"){
+			project:=strings.TrimSuffix(strings.TrimPrefix(name,".hostforge-"),".json")
+			rec,err:=readReceipt(root,project)
+			if err!=nil||rec==nil{out.InvalidRecords++}else{out.Managed=append(out.Managed,*rec)}
+			out.Skipped++
+			continue
+		}
 		enabled:=!strings.HasSuffix(name,".disabled")
 		base:=name
 		if !enabled { base=strings.TrimSuffix(name,".disabled") }

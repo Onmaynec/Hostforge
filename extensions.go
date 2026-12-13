@@ -132,12 +132,16 @@ func extensionBlockers(root *os.Root,s Server,p extensionPlan)[]string{
 	if len(inv.Entries)+inv.Skipped>=addonLimit-2{out=append(out,"Достигнут лимит папки дополнений")}
 	for _,e:=range inv.Entries{if strings.EqualFold(e.Name,p.File){out=append(out,"Имя JAR уже занято");break}}
 	for _,name:=range []string{p.File,p.File+".disabled",receiptName(p.ProjectID)}{if _,err:=root.Lstat(name);!os.IsNotExist(err){out=append(out,"Целевой файл или запись уже существует");break}}
+	var remaining int64=256<<20
 	for _,d:=range p.Dependencies{
 		switch d.Kind{
 		case "optional","embedded":continue
 		case "required":
 			rec,err:=readReceipt(root,d.ProjectID)
-			if err!=nil||rec==nil||(d.VersionID!=""&&rec.VersionID!=d.VersionID)||!receiptMatches(root,s,rec){out=append(out,"Требуется проверенное включённое дополнение: "+d.ProjectID+" "+d.VersionID+" "+d.FileName)}
+			if err!=nil||rec==nil||(d.VersionID!=""&&rec.VersionID!=d.VersionID){out=append(out,"Требуется проверенное включённое дополнение: "+d.ProjectID+" "+d.VersionID+" "+d.FileName);continue}
+			if rec.Size>remaining{out=append(out,"Превышен лимит проверки зависимостей (256 МиБ)");continue}
+			remaining-=rec.Size
+			if !receiptMatches(root,s,rec){out=append(out,"Зависимость отключена или изменилась: "+d.ProjectID)}
 		case "incompatible":
 			// Cannot certify absence of untracked or renamed mods.
 			out=append(out,"Заявлена несовместимость: "+d.ProjectID+" "+d.VersionID+"; автоматическая установка заблокирована")
@@ -161,6 +165,7 @@ func fetchExtensionFile(ctx context.Context,client *http.Client,p extensionPlan)
 	ok=true;return f,nil
 }
 func publishExtension(root *os.Root,s Server,p extensionPlan,src io.Reader)error{
+	if !extensionProfile(s)||!marketID.MatchString(p.ProjectID)||!marketID.MatchString(p.VersionID)||!validAddonName(p.File)||!valid512(p.SHA512)||p.Size<=0||p.Size>extensionLimit{return errors.New("Недопустимый план установки")}
 	if blockers:=extensionBlockers(root,s,p);len(blockers)>0{return errors.New(strings.Join(blockers,"; "))}
 	if err:=requireSpace(filepath.Join(s.Directory,addonFolder(s)),uint64(p.Size));err!=nil{return err}
 	tmp:=".extension-"+id()+".part"

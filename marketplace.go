@@ -18,9 +18,9 @@ type marketHit struct {
 
 func marketQuery(profile,version,query string)(string,error){
 	if !providerVersion.MatchString(version) || version=="latest" || len(query)>100 || (profile!="paper"&&profile!="fabric") { return "",errMarketInput }
-	projectType:="mod"
-	if profile=="paper" { projectType="plugin" }
-	facets,_:=json.Marshal([][]string{{"project_type:"+projectType},{"categories:"+profile},{"versions:"+version},{"server_side:required","server_side:optional"}})
+	projectTypes:=[]string{"project_type:mod"}
+	if profile=="paper" { projectTypes=append(projectTypes,"project_type:plugin") }
+	facets,_:=json.Marshal([][]string{projectTypes,{"categories:"+profile},{"versions:"+version},{"server_side:required","server_side:optional"}})
 	q:=url.Values{"query":{strings.TrimSpace(query)},"facets":{string(facets)},"limit":{"20"}}
 	return "https://api.modrinth.com/v2/search?"+q.Encode(),nil
 }
