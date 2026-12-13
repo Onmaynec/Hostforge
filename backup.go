@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"hash/crc32"
 	"io"
 	"net/http"
 	"os"
@@ -418,6 +419,17 @@ func createBackupContext(ctx context.Context,source,dest string,progress func(in
 		return err
 	}
 	if err:=ctx.Err();err!=nil { return err }
+	// Do not publish an archive that fails the same namespace checks as restore.
+	zcheck, err := zip.OpenReader(dest+".part")
+	if err != nil {
+		if zcheck != nil { zcheck.Close() }
+		return err
+	}
+	_, err = validateArchive(&zcheck.Reader)
+	closeErr = zcheck.Close()
+	if err != nil { return err }
+	if closeErr != nil { return closeErr }
+	if err := ctx.Err(); err != nil { return err }
 	return os.Rename(dest+".part",dest)
 }
 
@@ -467,7 +479,8 @@ func restoreBackupContext(ctx context.Context,source,dest string,progress func(i
 				src.Close()
 				return err
 			}
-			n, err := io.Copy(f,io.LimitReader(cancelledReader{ctx,src},int64(entry.UncompressedSize64)+1))
+			h := crc32.NewIEEE()
+			n, err := io.Copy(io.MultiWriter(f,h),io.LimitReader(cancelledReader{ctx,src},int64(entry.UncompressedSize64)+1))
 			src.Close()
 			closeErr := f.Close()
 			if err != nil {
@@ -476,8 +489,8 @@ func restoreBackupContext(ctx context.Context,source,dest string,progress func(i
 			if closeErr != nil {
 				return closeErr
 			}
-			if uint64(n) != entry.UncompressedSize64 {
-				return errors.New("Размер содержимого архива не совпадает с заявленным")
+			if uint64(n) != entry.UncompressedSize64 || h.Sum32() != entry.CRC32 {
+				return errors.New("Размер или CRC32 содержимого архива не совпадает с заявленным")
 			}
 			bytes += n
 		}
