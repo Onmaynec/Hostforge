@@ -48,7 +48,7 @@ func buildExtensionLock(root *os.Root,s Server)(extensionLock,error){
 	inv:=addonInventory{}
 	if err:=inventoryAddons(root,&inv);err!=nil{return out,err}
 	out.InvalidRecords=inv.InvalidRecords
-	if inv.InvalidRecords>0{out.Complete=false}
+	if inv.InvalidRecords>0||len(inv.UnsupportedJars)>0{out.Complete=false}
 	sort.Slice(inv.Managed,func(i,j int)bool{return inv.Managed[i].ProjectID<inv.Managed[j].ProjectID})
 	sort.Slice(inv.Entries,func(i,j int)bool{a,b:=inv.Entries[i],inv.Entries[j];if a.Name!=b.Name{return a.Name<b.Name};return a.Enabled&&!b.Enabled})
 	claimed:=map[string]int{}
@@ -85,6 +85,8 @@ func buildExtensionLock(root *os.Root,s Server)(extensionLock,error){
 		out.Complete=false
 		out.Entries=append(out.Entries,e)
 	}
+	sort.Strings(inv.UnsupportedJars)
+	for _,name:=range inv.UnsupportedJars{out.Entries=append(out.Entries,lockEntry{File:name,State:"unsupported"})}
 	// The fingerprint is deterministic, not a signature or proof of authenticity.
 	data,err:=json.Marshal(out);if err!=nil{return out,err}
 	sum:=sha256.Sum256(data);out.Fingerprint=hex.EncodeToString(sum[:])

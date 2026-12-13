@@ -46,3 +46,12 @@ func TestExtensionLockIntegrity(t *testing.T){
 	if err:=root.WriteFile("external.jar",[]byte("x"),0600);err!=nil{t.Fatal(err)}
 	two,err=buildExtensionLock(root,s);if err!=nil||two.Complete||len(two.Entries)!=2||two.Entries[1].State!="untracked-enabled"{t.Fatal(two,err)}
 }
+
+func TestLockUnsupportedJar(t *testing.T){
+	s:=Server{Game:"minecraft",MinecraftProfile:"fabric",Version:"1.21.1",Directory:t.TempDir()}
+	if err:=os.Mkdir(filepath.Join(s.Directory,"mods"),0700);err!=nil{t.Fatal(err)}
+	root,missing,err:=openAddonRoot(s);if err!=nil||missing{t.Fatal(err)};defer root.Close()
+	if err:=root.Mkdir("directory.jar",0700);err!=nil{t.Fatal(err)}
+	lock,err:=buildExtensionLock(root,s)
+	if err!=nil||lock.Complete||len(lock.Entries)!=1||lock.Entries[0].State!="unsupported"{t.Fatal(lock,err)}
+}
