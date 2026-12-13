@@ -47,7 +47,7 @@ small.note{color:#747474;font-size:11px}details[open] summary{margin-bottom:20px
 </head>
 <body>
 <div class="shell">
-<aside><div class="logo"><span>H</span>HOSTFORGE</div><div class="nav">Управление серверами</div><div class="side-links"><a href="#servers-panel">Серверы</a><a href="#install-panel">Установка</a><a href="#console-panel">Консоль</a></div><div class="foot">ЛОКАЛЬНЫЙ УЗЕЛ<br>127.0.0.1:8788<br>ВЕРСИЯ 0.7.0</div></aside>
+<aside><div class="logo"><span>H</span>HOSTFORGE</div><div class="nav">Управление серверами</div><div class="side-links"><a href="#servers-panel">Серверы</a><a href="#install-panel">Установка</a><a href="#console-panel">Консоль</a></div><div class="foot">ЛОКАЛЬНЫЙ УЗЕЛ<br>127.0.0.1:8788<br>ВЕРСИЯ 0.8.0</div></aside>
 <main>
 <div class="kicker">Инфраструктура / Обзор</div>
 <h1>Управление серверами</h1>
@@ -185,7 +185,8 @@ small.note{color:#747474;font-size:11px}details[open] summary{margin-bottom:20px
 <div class="panel-head"><h3>Резервные копии остановленного сервера</h3><button class="primary" type="button" id="create-backup">Создать копию</button></div>
 <p class="help" id="backup-source"></p><p class="help" id="backup-total"></p><p class="help" id="backup-next"></p>
 <p class="help">Сначала остановите сервер. ZIP-архивы могут занимать много места. Восстановление создаёт отдельную папку и не перезаписывает исходные файлы.</p>
-<div id="backup-job"></div><div id="backup-list"></div>
+<div id="backup-job" role="status"></div><div id="backup-list"></div>
+<details><summary>Экспорт обезличенной диагностики</summary><p class="help">Выберите данные. Имена, пути, параметры запуска, журналы и адреса не включаются.</p><label><input type="checkbox" id="diag-platform"> Платформа</label><label><input type="checkbox" id="diag-state"> Состояние сервера</label><label><input type="checkbox" id="diag-archives"> Сводка архивов</label><button type="button" id="diag-export">Скачать JSON</button></details>
 </div>
 <p id="manager-error" class="error" role="alert"></p>
 </dialog>
@@ -197,7 +198,7 @@ let configDoc=null,configBaseline='',configLoading=false,configSaving=false,mana
 const $=id=>document.getElementById(id);
 const gameNames={minecraft:'Minecraft Java',cs2:'Counter-Strike 2',custom:'Пользовательский процесс'};
 const stateNames={running:'Выполняется',cancelling:'Отмена…',cancelled:'Отменено',failed:'Ошибка',complete:'Завершено',interrupted:'Прервано'};
-const kindNames={backup:'Создание копии',restore:'Восстановление'};
+const kindNames={backup:'Создание копии',restore:'Восстановление',verify:'Проверка целостности'};
 const nameOf=(names,key)=>names[key]||'Неизвестно';
 const mib=bytes=>(bytes/1048576).toLocaleString('ru-RU',{minimumFractionDigits:1,maximumFractionDigits:1});
 const el=(tag,text,cls)=>{const node=document.createElement(tag);if(text!==undefined)node.textContent=text;if(cls)node.className=cls;return node;};
@@ -420,6 +421,8 @@ async function refreshManager(){
   const j=data.job,node=el('div',undefined,'backup-job');
   node.append(el('b',nameOf(kindNames,j.kind)+' / '+nameOf(stateNames,j.state)+(j.automatic?' · по расписанию':'')),el('div',j.files+' элемент(ов) · '+mib(j.bytes)+' МиБ обработано'));
   if(j.path)node.append(el('div',j.path));
+  if(j.finished_at)node.append(el('div','Завершено: '+new Date(j.finished_at).toLocaleString('ru-RU')));
+  if(j.kind==='verify'&&j.state==='complete')node.append(el('div','На момент проверки структура, размеры и CRC32 совпали. Это не подтверждает пригодность мира или подлинность архива.'));
   if(j.error)node.append(el('div',j.error));if(j.warning)node.append(el('div',j.warning));if(j.pruned)node.append(el('div','Удалено старых автоматических копий: '+j.pruned));
   $('backup-job').append(node);
   if(j.state==='running'){$('create-backup').disabled=true;$('edit-fields').disabled=true;}
@@ -432,7 +435,9 @@ async function refreshManager(){
   button.disabled=busy(s)||(data.job&&data.job.state==='running');
   const remove=action('Удалить архив',async()=>{if(confirm('Безвозвратно удалить этот ZIP-архив?')){await api('servers/'+ident+'/backups','DELETE',{id:b.id,confirm:true});await refresh();}});
   remove.disabled=button.disabled||data.backups.length<2;
-  const actions=el('div',undefined,'action-line');actions.append(button,remove);line.append(desc,actions);$('backup-list').append(line);
+  const verify=action('Проверить ZIP',async()=>{await api('servers/'+ident+'/verify-backup','POST',{id:b.id});await refresh();});
+  verify.disabled=button.disabled;
+  const actions=el('div',undefined,'action-line');actions.append(verify,button,remove);line.append(desc,actions);$('backup-list').append(line);
  }
 }
 function publicInputKey(){return JSON.stringify([$('public-port').value,$('public-address').value.trim()]);}
@@ -545,6 +550,12 @@ $('delete-record').onclick=()=>run(async()=>{
  if(!allowClose())return;
  if(!confirm('Удалить запись сервера? Игровые файлы, журналы и резервные копии останутся на диске.'))return;
  await api('servers/'+managed,'DELETE');managed=null;$('manager').close();await refresh();
+});
+$('diag-export').onclick=()=>run(async()=>{
+ const ident=managed;if(!ident)return;
+ const data=await api('servers/'+ident+'/diagnostics','POST',{platform:$('diag-platform').checked,state:$('diag-state').checked,archives:$('diag-archives').checked});
+ const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)+'\\n'],{type:'application/json'}));
+ const link=document.createElement('a');link.href=url;link.download='hostforge-diagnostics.json';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
 });
 $('create-backup').onclick=()=>run(async()=>{
  if(!confirm('Создать ZIP-копию сохранённой папки остановленного сервера?'))return;

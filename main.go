@@ -171,7 +171,9 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) {
 			a.updateAPI(w,r,i,parts[1])
 		case "config":
 			a.configAPI(w, r, s)
-		case "backups", "restore":
+		case "diagnostics":
+			a.diagnosticsAPI(w,r,s)
+		case "backups", "restore", "verify-backup":
 			a.backupAPI(w, r, s, parts[1])
 		default:
 			http.Error(w, "Ресурс не найден", http.StatusNotFound)
