@@ -1,5 +1,15 @@
 # История изменений
 
+## [0.17.0] - Unreleased
+
+- Added a confirmed removal flow for verified, enabled Modrinth packages on stopped Paper/Fabric servers.
+- Removal plans verify currently installed publisher metadata, reject unsatisfied required dependencies, and use a fingerprint to detect changes between preview and confirmation.
+- Removed JARs and their installation receipts are retained in a bounded hidden local history; world files and package configuration remain untouched.
+- Interrupted removals can be recovered through the existing package recovery action. Foreign or modified destination files block recovery rather than being overwritten.
+- Added regression tests for successful removal, recovery, tampering, and required dependencies.
+
+Limitations: only verified enabled managed packages can be removed; disabled, untracked, modified, or incomplete collections require manual review. Restoring a completed removal from local history is not yet exposed in the UI. Publisher metadata and full real-game acceptance require a working network and operator testing. This is a draft release and has not been published.
+
 ## [0.16.0] - 2026-12-13
 
 - Обновление одного управляемого дополнения Modrinth на подходящую стабильную версию и возврат предыдущего локального JAR.
