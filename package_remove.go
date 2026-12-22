@@ -79,7 +79,9 @@ func rollbackRemoval(root *os.Root)error{
  links:=removalLinks(rec)
  for _,l:=range links {
   if digest,e:=hashLockFile(stage,l.stage,l.size);e!=nil||!strings.EqualFold(digest,l.hash){return fmt.Errorf("Архив повреждён: %s",l.stage)}
-  if _,e:=root.Lstat(l.name);e==nil&&!sameStageLink(root,stage,l){return fmt.Errorf("Чужой файл сохранён: %s",l.name)}else if e!=nil&&!os.IsNotExist(e){return e}
+  if _,e:=root.Lstat(l.name);e==nil {
+   if !sameStageLink(root,stage,l){return fmt.Errorf("Чужой файл сохранён: %s",l.name)}
+  }else if !os.IsNotExist(e){return e}
  }
  for _,l:=range links {
   if sameStageLink(root,stage,l){continue}
