@@ -99,8 +99,7 @@ func applyRemoval(root *os.Root,rec removalRecord)error{
   if err:=root.Remove(l.name);err!=nil{return fail(err)}
  }
  stage.Close()
- archive:=historyPrefix+id()
- if err:=root.Rename(packageTxn,archive);err!=nil{return fail(err)}
+ if err:=root.Rename(packageTxn,historyPrefix+id());err!=nil{return fail(err)}
  return nil
 }
 func (a *App) packageRemovalAPI(w http.ResponseWriter,r *http.Request){
